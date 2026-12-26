@@ -910,50 +910,75 @@
     }
 
     // Terjemahkan 1 kode mentah + kalikan QTY. Kembalikan { map, defined: true/false }
-    function resolveRawSkuToMap(rawCode, qtyMultiplier = 1) {
-      const raw = toUpperClean(rawCode);
-      const resultMap = new Map();
-      if (!raw) return { map: resultMap, defined: true };
-
-      const noSpace = raw.replace(/\s+/g, "");
-
-      // 1. Cek kecocokan persis di kamus (baik dengan spasi maupun tanpa spasi)
-      let mapped = skuAliasMap[raw] || skuAliasMap[noSpace];
-      if (!mapped) {
-        const hitKey = Object.keys(skuAliasMap).find(k => k.replace(/\s+/g, "") === noSpace);
-        if (hitKey) mapped = skuAliasMap[hitKey];
+// TAHAP 1: Terjemahkan kode mentah -> peta komponen dasar (BELUM dikali QTY)
+function normalizeRawSkuToBaseMap(rawCode) {
+  const raw = toUpperClean(rawCode);
+  const baseMap = new Map();
+  if (!raw) return { baseMap, embeddedQty: 1, defined: true };
+  
+  const noSpace = raw.replace(/\s+/g, "");
+  
+  // 1a. Cocok persis di kamus alias
+  let mapped = skuAliasMap[raw] || skuAliasMap[noSpace];
+  if (!mapped) {
+    const hitKey = Object.keys(skuAliasMap).find(k => k.replace(/\s+/g, "") === noSpace);
+    if (hitKey) mapped = skuAliasMap[hitKey];
+  }
+  if (mapped) {
+    parseSkuString(mapped).forEach((v, k) => baseMap.set(k, (baseMap.get(k) || 0) + v));
+    return { baseMap, embeddedQty: 1, defined: true };
+  }
+  
+  // 1b. Cek jika kode kamus punya angka QTY menempel (mis: XYZ-24561 -> XYZ-2456 + qty 1)
+  const aliasKeys = Object.keys(skuAliasMap).sort((a, b) => b.length - a.length);
+  for (const k of aliasKeys) {
+    const kClean = k.replace(/\s+/g, "");
+    if (noSpace.startsWith(kClean)) {
+      const tail = noSpace.slice(kClean.length);
+      if (/^\d+$/.test(tail)) {
+        parseSkuString(skuAliasMap[k]).forEach((v, sku) => baseMap.set(sku, (baseMap.get(sku) || 0) + v));
+        return { baseMap, embeddedQty: parseInt(tail, 10) || 1, defined: true };
       }
-      if (mapped) {
-        const baseMap = parseSkuString(mapped);
-        baseMap.forEach((baseQty, sku) => {
-          resultMap.set(sku, (resultMap.get(sku) || 0) + (baseQty * qtyMultiplier));
-        });
-        return { map: resultMap, defined: true };
-      }
-
-      // 2. Cek apakah sudah merupakan SKU standar murni di SKU_PRIORITY (mis: XYZN, HL50, XYZO1XYZT1)
-      if (Object.prototype.hasOwnProperty.call(SKU_PRIORITY, noSpace)) {
-        resultMap.set(noSpace, qtyMultiplier);
-        return { map: resultMap, defined: true };
-      }
-
-      // 3. Cadangan cerdas untuk pola angka XYZ-xxx (mis: XYZ-024, XYZ-56, XYZ-056)
-      const xyzMatch = noSpace.match(/^XYZ-([023456]+)$/);
-      if (xyzMatch) {
-        const digits = xyzMatch[1].replace(/^0+/, "");
-        if (digits && /^[23456]+$/.test(digits)) {
-          for (const d of digits) {
-            const sku = XYZ_DIGIT_MAP[d];
-            resultMap.set(sku, (resultMap.get(sku) || 0) + qtyMultiplier);
-          }
-          return { map: resultMap, defined: true };
-        }
-      }
-
-      // 4. Belum terdefinisi -> kembalikan apa adanya agar tetap tampil, sekaligus dicatat untuk popup
-      resultMap.set(raw, (resultMap.get(raw) || 0) + qtyMultiplier);
-      return { map: resultMap, defined: false };
     }
+  }
+  
+  // 2. Cek jika sudah kode standar murni di SKU_PRIORITY
+  if (Object.prototype.hasOwnProperty.call(SKU_PRIORITY, noSpace)) {
+    baseMap.set(noSpace, 1);
+    return { baseMap, embeddedQty: 1, defined: true };
+  }
+  
+  // 3. Pola angka XYZ-xxx (mis: XYZ-056 -> XYZT1 + XYZN1, XYZ-2456 -> XYZT1 + XYZO1 + XYZF1 + XYZN1)
+  const xyzMatch = noSpace.match(/^XYZ-([023456]+)$/);
+  if (xyzMatch) {
+    const digits = xyzMatch[1].replace(/^0+/, "");
+    if (digits && /^[23456]+$/.test(digits)) {
+      for (const d of digits) {
+        const sku = XYZ_DIGIT_MAP[d];
+        baseMap.set(sku, (baseMap.get(sku) || 0) + 1);
+      }
+      return { baseMap, embeddedQty: 1, defined: true };
+    }
+  }
+  
+  // 4. Belum terdefinisi
+  baseMap.set(raw, 1);
+  return { baseMap, embeddedQty: 1, defined: false };
+}
+
+// TAHAP 2: Ambil peta komponen dasar dari Tahap 1, lalu KALIKAN dengan QTY
+function resolveRawSkuToMap(rawCode, qtyMultiplier = 1) {
+  const rowQty = Number(qtyMultiplier) || 1;
+  const { baseMap, embeddedQty, defined } = normalizeRawSkuToBaseMap(rawCode);
+  const totalMult = rowQty * (embeddedQty || 1);
+  const resultMap = new Map();
+  
+  baseMap.forEach((baseQty, sku) => {
+    resultMap.set(sku, (resultMap.get(sku) || 0) + (baseQty * totalMult));
+  });
+  
+  return { map: resultMap, defined };
+}
 
     function openSkuAliasModal(defaultTab = "undefined") {
       document.getElementById("aliasStatus").className = "status-msg";
