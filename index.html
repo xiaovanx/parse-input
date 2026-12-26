@@ -65,8 +65,8 @@
     }
     button:hover, .file-label:hover { background: var(--primary-dark); }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
-    button.secondary { background: #e5e7eb; color: var(--text); }
-    button.secondary:hover { background: #d1d5db; }
+    button.secondary, .file-label.secondary { background: #e5e7eb; color: var(--text); }
+    button.secondary:hover, .file-label.secondary:hover { background: #d1d5db; }
     button.success { background: var(--success); }
     button.wa { background: var(--wa); }
     button.wa:hover { background: #15803d; }
@@ -298,6 +298,22 @@
     .awb-cell { font-weight: 700; background: #fff7ed; color: #9a3412; }
     .sku-new { font-size: 0.7rem; background: #e0e7ff; color: #3730a3; padding: 1px 6px; border-radius: 999px; margin-left: 6px; font-weight: 600; }
 
+    /* Input inside Alias Modal */
+    .alias-input {
+      width: 100%;
+      padding: 6px 8px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-family: monospace;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .alias-input:focus { outline: none; border-color: var(--purple); box-shadow: 0 0 0 2px rgba(109,40,217,0.18); }
+    .tab-bar { display: flex; gap: 6px; margin-bottom: 12px; border-bottom: 1px solid #e5e7eb; padding-bottom: 8px; flex-wrap: wrap; }
+    .tab-btn { background: #f1f5f9; color: #334155; padding: 7px 14px; font-size: 0.82rem; border-radius: 8px; }
+    .tab-btn.active { background: var(--purple); color: #fff; }
+
     /* Crosscheck Styles */
     .cc-section-title {
       font-size: 0.9rem;
@@ -432,6 +448,7 @@
         <button id="btnProcess" type="button">Proses Data</button>
         <label class="file-label" for="fileInput">Upload Excel / CSV</label>
         <input type="file" id="fileInput" accept=".xlsx,.xls,.csv,.tsv,.txt" />
+        <button id="btnOpenAliasModal" type="button" class="purple">Kamus SKU Alias (<span id="aliasCountBadge">0</span>)</button>
         <button id="btnSample" type="button" class="secondary">Isi Contoh 28 Kolom</button>
         <button id="btnSample11" type="button" class="secondary">Isi Contoh 11 Kolom (DPK/SHOPEE)</button>
         <button id="btnClear" type="button" class="secondary">Bersihkan</button>
@@ -504,6 +521,54 @@
       <div class="table-wrap">
         <table id="resultTable"></table>
       </div>
+    </div>
+  </div>
+
+  <!-- Modal Kamus SKU Alias & Popup Belum Terdefinisi -->
+  <div class="modal-backdrop" id="skuAliasModal">
+    <div class="modal" style="max-width: 820px;">
+      <div class="modal-header">
+        <h2>Database Kamus SKU Alias (Lokal Browser)</h2>
+        <button type="button" class="close-btn" id="btnCloseAliasModal">Tutup</button>
+      </div>
+
+      <div class="tab-bar">
+        <button type="button" class="tab-btn active" id="tabBtnUndefined">Belum Terdefinisi (<span id="undefinedCountTab">0</span>)</button>
+        <button type="button" class="tab-btn" id="tabBtnManage">Kelola Kamus (<span id="manageCountTab">0</span>)</button>
+      </div>
+
+      <!-- TAB 1: BELUM TERDEFINISI (POPUP OTOMATIS) -->
+      <div id="tabUndefinedPane">
+        <div class="note" style="margin-top:0; margin-bottom:10px; background:#fffbeb; border:1px solid #fcd34d; color:#92400e; padding:8px 10px; border-radius:8px;">
+          Isi <b>Hasil Terjemahan</b> masing-masing kode di bawah (contoh: <code>XYZ-002</code> → <b><code>XYZO1</code></b>, <code>XYZ-056</code> → <b><code>XYZT1XYZN1</code></b>). Angka di belakang otomatis dikalikan <b>QTY</b> barisnya. Setelah klik simpan, semua data inputan, pivot, & crosscheck langsung diperbarui.
+        </div>
+        <div class="mini-table-wrap" style="max-height:360px;">
+          <table id="undefinedSkuTable"></table>
+        </div>
+        <div class="row-actions" style="justify-content:flex-end;">
+          <button type="button" id="btnSaveUndefinedSkus" class="purple">Simpan Semua & Terapkan</button>
+        </div>
+      </div>
+
+      <!-- TAB 2: KELOLA KAMUS -->
+      <div id="tabManagePane" style="display:none;">
+        <div class="row-actions" style="margin-top:0; margin-bottom:10px;">
+          <label class="file-label secondary" for="aliasImportCsv">Import CSV (Master_SKU_Alias)</label>
+          <input type="file" id="aliasImportCsv" accept=".csv,.tsv,.txt" />
+          <button type="button" id="btnExportAliasCsv" class="secondary">Export CSV Backup</button>
+          <button type="button" id="btnResetAliasDefault" class="secondary">Reset Bawaan (41 Kode)</button>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; background:#f8fafc; padding:10px; border:1px solid var(--border); border-radius:8px;">
+          <input type="text" id="newAliasRaw" class="alias-input" placeholder="Kode Mentah (mis: XYZ-034)" style="flex:1; min-width:150px;" />
+          <input type="text" id="newAliasTarget" class="alias-input" placeholder="Terjemahan (mis: XYZT1XYZF1)" style="flex:1; min-width:170px;" />
+          <button type="button" id="btnAddAliasSingle" class="success sm" style="padding:8px 14px;">+ Tambah / Update</button>
+        </div>
+        <div class="mini-table-wrap" style="max-height:340px;">
+          <table id="manageAliasTable"></table>
+        </div>
+      </div>
+
+      <div id="aliasStatus" class="status-msg"></div>
     </div>
   </div>
 
@@ -593,6 +658,7 @@
         <button id="btnCcCompare" type="button" class="danger">Bandingkan Sekarang</button>
         <label class="file-label purple" for="ccAddInputanFile">+ Tambah Inputan (CSV/Excel)</label>
         <input type="file" id="ccAddInputanFile" accept=".xlsx,.xls,.csv,.tsv,.txt" />
+        <button id="btnCcOpenAlias" type="button" class="secondary">Cek Kamus SKU</button>
         <button id="btnCcSample" type="button" class="secondary">Isi Contoh Scan</button>
         <button id="btnCcClearScan" type="button" class="secondary">Bersihkan Scan</button>
         <button id="btnCcBatchSyncExp" type="button" class="purple" disabled>Samakan Semua Ekspedisi (0)</button>
@@ -724,6 +790,53 @@
       SGO: 29, SKL: 30, YGK: 31, BBLS: 32
     };
 
+    // Kamus SKU Alias bawaan dari Master_SKU_Alias_rows.csv (XYZ-002 diset ke XYZO1 agar konsisten dikalikan QTY)
+    const SKU_ALIAS_STORAGE_KEY = "pengolah_resi_sku_alias_v1";
+    const DEFAULT_SKU_ALIASES = {
+      "BBLS-XYZT": "BBLS1XYZT1",
+      "GRLV": "GLRV1",
+      "HL10(2)": "HL102",
+      "HL10(3+1)": "HL104",
+      "HL10(4)": "HL104",
+      "HL100(2+1)": "HL1003",
+      "HL50 (2+1)": "HL503",
+      "HL50(2+1)": "HL503",
+      "HL50(3)": "HL503",
+      "JLP-1": "JLP1",
+      "JLP-JLPG": "JLP1JLPG1",
+      "NSR-001": "NSS1",
+      "NSR-002": "NSO1",
+      "NSR-003": "NSK1",
+      "NSR-004": "NSF1",
+      "NSR-011": "NSS2",
+      "NSR-012": "NSS1NSO1",
+      "NSR-013": "NSS1NSK1",
+      "NSR-444": "NSF3",
+      "SGG": "SGG1",
+      "XYZ-002": "XYZO1",
+      "XYZ-003": "XYZ1",
+      "XYZ-004": "XYZF1",
+      "XYZ-005": "XYZN1",
+      "XYZ-006": "XYZT1",
+      "XYZ-025": "XYZO1XYZN1",
+      "XYZ-026": "XYZT1XYZO1",
+      "XYZ-036": "XYZT1XYZ1",
+      "XYZ-046": "XYZT1XYZF1",
+      "XYZ-055": "XYZN2",
+      "XYZ-056": "XYZT1XYZN1",
+      "XYZ-2456": "XYZT1XYZO1XYZF1XYZN1",
+      "XYZ-256": "XYZT1XYZO1XYZN1",
+      "XYZ-555": "XYZN3",
+      "XYZ-XYZT": "XYZ1XYZT1",
+      "XYZN-XYZN": "XYZN2",
+      "XYZO-XYZN": "XYZO1XYZN1",
+      "XYZT-XYZN": "XYZT1XYZN1",
+      "XYZT-XYZO": "XYZT1XYZO1",
+      "XYZT-XYZO-XYZF-XYZN": "XYZT1XYZO1XYZF1XYZN1"
+    };
+
+    const XYZ_DIGIT_MAP = { "2": "XYZO", "3": "XYZ", "4": "XYZF", "5": "XYZN", "6": "XYZT" };
+
     const INDO_MONTHS = [
       "JANUARI", "FEBRUARI", "MARET", "APRIL", "MEI", "JUNI",
       "JULI", "AGUSTUS", "SEPTEMBER", "OKTOBER", "NOVEMBER", "DESEMBER"
@@ -751,6 +864,197 @@
       return String(val ?? "").trim().toUpperCase();
     }
 
+    function loadSkuAliases() {
+      try {
+        const saved = localStorage.getItem(SKU_ALIAS_STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && typeof parsed === "object") {
+            return { ...DEFAULT_SKU_ALIASES, ...parsed };
+          }
+        }
+      } catch (e) {}
+      return { ...DEFAULT_SKU_ALIASES };
+    }
+
+    function saveSkuAliases() {
+      try {
+        localStorage.setItem(SKU_ALIAS_STORAGE_KEY, JSON.stringify(skuAliasMap));
+      } catch (e) {}
+      updateAliasBadges();
+    }
+
+    let skuAliasMap = loadSkuAliases();
+    let undefinedSkuTracker = new Map(); // rawCode -> count
+
+    function updateAliasBadges() {
+      const total = Object.keys(skuAliasMap).length;
+      const b1 = document.getElementById("aliasCountBadge");
+      const b2 = document.getElementById("manageCountTab");
+      const b3 = document.getElementById("undefinedCountTab");
+      if (b1) b1.textContent = total;
+      if (b2) b2.textContent = total;
+      if (b3) b3.textContent = undefinedSkuTracker.size;
+    }
+
+    function formatSkuMapToString(map) {
+      return Array.from(map.entries())
+        .sort((a, b) => {
+          const rA = getSkuRank(a[0]);
+          const rB = getSkuRank(b[0]);
+          if (rA !== rB) return rA - rB;
+          return a[0].localeCompare(b[0]);
+        })
+        .map(([k, v]) => `${k}${v}`)
+        .join("");
+    }
+
+    // Terjemahkan 1 kode mentah + kalikan QTY. Kembalikan { map, defined: true/false }
+    function resolveRawSkuToMap(rawCode, qtyMultiplier = 1) {
+      const raw = toUpperClean(rawCode);
+      const resultMap = new Map();
+      if (!raw) return { map: resultMap, defined: true };
+
+      const noSpace = raw.replace(/\s+/g, "");
+
+      // 1. Cek kecocokan persis di kamus (baik dengan spasi maupun tanpa spasi)
+      let mapped = skuAliasMap[raw] || skuAliasMap[noSpace];
+      if (!mapped) {
+        const hitKey = Object.keys(skuAliasMap).find(k => k.replace(/\s+/g, "") === noSpace);
+        if (hitKey) mapped = skuAliasMap[hitKey];
+      }
+      if (mapped) {
+        const baseMap = parseSkuString(mapped);
+        baseMap.forEach((baseQty, sku) => {
+          resultMap.set(sku, (resultMap.get(sku) || 0) + (baseQty * qtyMultiplier));
+        });
+        return { map: resultMap, defined: true };
+      }
+
+      // 2. Cek apakah sudah merupakan SKU standar murni di SKU_PRIORITY (mis: XYZN, HL50, XYZO1XYZT1)
+      if (Object.prototype.hasOwnProperty.call(SKU_PRIORITY, noSpace)) {
+        resultMap.set(noSpace, qtyMultiplier);
+        return { map: resultMap, defined: true };
+      }
+
+      // 3. Cadangan cerdas untuk pola angka XYZ-xxx (mis: XYZ-024, XYZ-56, XYZ-056)
+      const xyzMatch = noSpace.match(/^XYZ-([023456]+)$/);
+      if (xyzMatch) {
+        const digits = xyzMatch[1].replace(/^0+/, "");
+        if (digits && /^[23456]+$/.test(digits)) {
+          for (const d of digits) {
+            const sku = XYZ_DIGIT_MAP[d];
+            resultMap.set(sku, (resultMap.get(sku) || 0) + qtyMultiplier);
+          }
+          return { map: resultMap, defined: true };
+        }
+      }
+
+      // 4. Belum terdefinisi -> kembalikan apa adanya agar tetap tampil, sekaligus dicatat untuk popup
+      resultMap.set(raw, (resultMap.get(raw) || 0) + qtyMultiplier);
+      return { map: resultMap, defined: false };
+    }
+
+    function openSkuAliasModal(defaultTab = "undefined") {
+      document.getElementById("aliasStatus").className = "status-msg";
+      updateAliasBadges();
+      renderUndefinedSkuTable();
+      renderManageAliasTable();
+      switchAliasTab(defaultTab);
+      document.getElementById("skuAliasModal").classList.add("open");
+    }
+
+    function switchAliasTab(tab) {
+      const isUndef = tab === "undefined";
+      document.getElementById("tabBtnUndefined").classList.toggle("active", isUndef);
+      document.getElementById("tabBtnManage").classList.toggle("active", !isUndef);
+      document.getElementById("tabUndefinedPane").style.display = isUndef ? "block" : "none";
+      document.getElementById("tabManagePane").style.display = isUndef ? "none" : "block";
+    }
+
+    function renderUndefinedSkuTable() {
+      const tbl = document.getElementById("undefinedSkuTable");
+      const entries = Array.from(undefinedSkuTracker.entries()).sort((a, b) => b[1] - a[1]);
+      if (!entries.length) {
+        tbl.innerHTML = '<tbody><tr><td class="empty-info">Semua kode SKU sudah terdefinisi di kamus!</td></tr></tbody>';
+        document.getElementById("btnSaveUndefinedSkus").disabled = true;
+        return;
+      }
+      document.getElementById("btnSaveUndefinedSkus").disabled = false;
+      let html = "<thead><tr><th>KODE MENTAH</th><th>MUNCUL</th><th>HASIL TERJEMAHAN (ISI PER BARIS)</th></tr></thead><tbody>";
+      entries.forEach(([rawCode, count]) => {
+        html += `<tr>
+          <td class="mono"><b>${escapeHtml(rawCode)}</b></td>
+          <td style="text-align:center;">${count}x</td>
+          <td><input type="text" class="alias-input undef-input" data-raw="${escapeHtml(rawCode)}" placeholder="Contoh: XYZO1 / XYZT1XYZN1" /></td>
+        </tr>`;
+      });
+      html += "</tbody>";
+      tbl.innerHTML = html;
+    }
+
+    function renderManageAliasTable() {
+      const tbl = document.getElementById("manageAliasTable");
+      const keys = Object.keys(skuAliasMap).sort((a, b) => a.localeCompare(b));
+      let html = "<thead><tr><th>KODE MENTAH</th><th>HASIL TERJEMAHAN</th><th>AKSI</th></tr></thead><tbody>";
+      keys.forEach(k => {
+        html += `<tr>
+          <td class="mono"><b>${escapeHtml(k)}</b></td>
+          <td class="mono">${escapeHtml(skuAliasMap[k])}</td>
+          <td><button type="button" class="sm danger btn-del-alias" data-key="${escapeHtml(k)}">Hapus</button></td>
+        </tr>`;
+      });
+      html += "</tbody>";
+      tbl.innerHTML = html;
+
+      tbl.querySelectorAll(".btn-del-alias").forEach(btn => {
+        btn.addEventListener("click", () => {
+          delete skuAliasMap[btn.dataset.key];
+          saveSkuAliases();
+          renderManageAliasTable();
+          showStatus(`Kode "${btn.dataset.key}" dihapus dari kamus.`, false, "aliasStatus");
+        });
+      });
+    }
+
+    // Re-apply kamus SKU ke semua baris inputanRows yang sudah ada (baik dari proses utama maupun tambah inputan)
+    function reapplyAliasesToInputanRows() {
+      const newUndefined = new Map();
+      pivotEntries = [];
+
+      inputanRows.forEach(row => {
+        const mergedMap = new Map();
+        const rawItems = row.rawItems && row.rawItems.length
+          ? row.rawItems
+          : Array.from(parseSkuString(row.sku).entries()).map(([rawSku, qty]) => ({ rawSku, qty }));
+
+        rawItems.forEach(it => {
+          const { map, defined } = resolveRawSkuToMap(it.rawSku, it.qty);
+          if (!defined) {
+            newUndefined.set(toUpperClean(it.rawSku), (newUndefined.get(toUpperClean(it.rawSku)) || 0) + 1);
+          }
+          map.forEach((q, k) => mergedMap.set(k, (mergedMap.get(k) || 0) + q));
+        });
+
+        row.sku = formatSkuMapToString(mergedMap);
+        mergedMap.forEach((qty, sku) => {
+          pivotEntries.push({
+            resi: row.rawResi || row.resi,
+            produk: sku,
+            jml: qty,
+            ekspedisi: row.ekspedisi
+          });
+        });
+      });
+
+      undefinedSkuTracker = newUndefined;
+      updateAliasBadges();
+      computePivot(document.getElementById("pivotExpFilter").value || "ALL");
+      if (document.getElementById("inputanModal").classList.contains("open")) openInputanModal();
+      if (document.getElementById("pivotModal").classList.contains("open")) renderPivotTable();
+      if (ccScanRows.length) renderCrosscheck();
+    }
+
     function isInstantOrSameday(ekspedisi) {
       const exp = toUpperClean(ekspedisi);
       if (!exp) return false;
@@ -765,7 +1069,6 @@
       return isAnteraja && isInstanOrSame;
     }
 
-    // Normalisasi Nama Jasa Kirim agar seragam dengan Hasil Inputan & Scan
     function normalizeEkspedisiName(raw) {
       let exp = toUpperClean(raw);
       if (!exp) return "TANPA EKSPEDISI";
@@ -788,7 +1091,6 @@
       return exp;
     }
 
-    // Format kolom RESI seragam (dipakai di processMatrix & Tambah Inputan CSV/Excel)
     function formatResiByEkspedisi(ekspedisiVal, rawResi, noPesananVal) {
       if (isAnterajaInstantOrSameday(ekspedisiVal) && noPesananVal && rawResi && noPesananVal !== rawResi) {
         return `${noPesananVal} / ${rawResi}`;
@@ -860,7 +1162,6 @@
     let uploadedXlsxBuffer = null;
     let uploadedFileName = "";
 
-    // State Crosscheck
     let ccScanRows = [];
     let ccDetailFilter = "ISSUE";
     let ccFocusedSku = null;
@@ -1043,11 +1344,8 @@
               const isShopee = gudangVal.includes("SHOPEE");
               const isDpk = gudangVal.includes("DPK") && !isShopee;
               if (resiVal) lastParentIsDpk = isDpk;
-              if (isDpk) {
-                filteredRows.push(row);
-              } else {
-                skippedCount++;
-              }
+              if (isDpk) filteredRows.push(row);
+              else skippedCount++;
             } else if (!resiVal && produkVal) {
               if (lastParentIsDpk) filteredRows.push(row);
               else skippedCount++;
@@ -1123,6 +1421,7 @@
         processedRows = [];
         inputanRows = [];
         pivotEntries = [];
+        undefinedSkuTracker = new Map();
         let currentNo = 1;
         let mergedCountTotal = 0;
         let multiSkuCount = 0;
@@ -1133,7 +1432,8 @@
           audit.uniqueSkus = entries.length;
           if (entries.length > 1) multiSkuCount++;
 
-          const skuParts = [];
+          const resolvedSkuMap = new Map();
+          const rawItems = [];
           let ekspedisiVal = "";
           let noPesananVal = "";
           for (const e of entries) {
@@ -1163,19 +1463,27 @@
               out[idxResi] = "";
               if (idxNoPesanan !== -1) out[idxNoPesanan] = "";
             }
-            const skuName = out[idxProduk];
-            if (skuName) {
-              skuParts.push(`${skuName}${entry.qty}`);
-              pivotEntries.push({
-                resi: resiKey,
-                produk: skuName,
-                jml: entry.qty,
-                ekspedisi: ekspedisiVal
-              });
+            const rawSkuName = out[idxProduk];
+            if (rawSkuName) {
+              rawItems.push({ rawSku: rawSkuName, qty: entry.qty });
+              const { map, defined } = resolveRawSkuToMap(rawSkuName, entry.qty);
+              if (!defined) {
+                undefinedSkuTracker.set(rawSkuName, (undefinedSkuTracker.get(rawSkuName) || 0) + 1);
+              }
+              map.forEach((q, k) => resolvedSkuMap.set(k, (resolvedSkuMap.get(k) || 0) + q));
             }
             const itemObj = { cells: out, isChild: i > 0, isMerged: entry.mergeCount > 1 };
             processedRows.push(itemObj);
             audit.afterRows.push(itemObj);
+          });
+
+          resolvedSkuMap.forEach((qty, sku) => {
+            pivotEntries.push({
+              resi: resiKey,
+              produk: sku,
+              jml: qty,
+              ekspedisi: ekspedisiVal
+            });
           });
 
           const resiUntukInputan = formatResiByEkspedisi(ekspedisiVal, resiKey, noPesananVal);
@@ -1184,7 +1492,8 @@
             resi: resiUntukInputan,
             rawResi: resiKey,
             noPesanan: noPesananVal,
-            sku: skuParts.join("").toUpperCase(),
+            rawItems,
+            sku: formatSkuMapToString(resolvedSkuMap),
             ekspedisi: ekspedisiVal
           });
         }
@@ -1194,6 +1503,7 @@
         }
 
         totalAwbCount = inputanRows.length;
+        updateAliasBadges();
         populateEkspedisiFilter();
         computePivot("ALL");
         updateOriginalModeBadge();
@@ -1211,12 +1521,17 @@
         const fmtText = isSheet11 ? " [Format 11 Kolom]" : "";
         showStatus(`Selesai${fmtText}! ${filteredRows.length} baris diproses menjadi ${processedRows.length} baris (${totalAwbCount} AWB unik)${skipText}.`, false);
         resultCard.scrollIntoView({ behavior: "smooth", block: "start" });
+
+        // Otomatis buka popup jika ada kode SKU mentah yang belum terdefinisi
+        if (undefinedSkuTracker.size > 0) {
+          openSkuAliasModal("undefined");
+        }
       } catch (err) {
         showStatus("Terjadi error saat memproses data: " + err.message, true);
       }
     }
 
-    // Tambah Inputan dari file CSV/Excel (mis. kloter 2 shopee.csv) dengan normalisasi & skip duplikat
+    // Tambah Inputan dari file CSV/Excel (mis. kloter 2) + terjemahkan SKU Alias & deteksi undefined
     function appendExtraInputanFromMatrix(matrix) {
       if (!matrix || matrix.length < 2) {
         showStatus("File kosong atau tidak memiliki data.", true, "ccStatus");
@@ -1237,7 +1552,6 @@
         return;
       }
 
-      // Kumpulkan semua token resi & no.pesanan yang SUDAH ADA di Hasil Inputan
       const existingTokens = new Set();
       inputanRows.forEach(r => {
         splitResiTokens(r.resi).forEach(t => existingTokens.add(t));
@@ -1245,7 +1559,6 @@
         splitResiTokens(r.noPesanan).forEach(t => existingTokens.add(t));
       });
 
-      // Kelompokkan baris per pesanan/resi
       const grouped = new Map();
       dataRows.forEach(r => {
         const rawResi = idxResi !== -1 ? toUpperClean(r[idxResi]) : "";
@@ -1262,7 +1575,7 @@
             rawResi: rawResi || noPesanan,
             noPesanan,
             ekspedisi: exp,
-            skuMap: new Map()
+            rawSkuMap: new Map()
           });
         }
         const entry = grouped.get(groupKey);
@@ -1270,12 +1583,13 @@
         if (entry.ekspedisi === "TANPA EKSPEDISI" && exp !== "TANPA EKSPEDISI") entry.ekspedisi = exp;
 
         if (sku) {
-          entry.skuMap.set(sku, (entry.skuMap.get(sku) || 0) + qty);
+          entry.rawSkuMap.set(sku, (entry.rawSkuMap.get(sku) || 0) + qty);
         }
       });
 
       let addedCount = 0;
       let skippedDupCount = 0;
+      let newUndefinedFound = 0;
 
       for (const [, entry] of grouped.entries()) {
         const resiDisplay = formatResiByEkspedisi(entry.ekspedisi, entry.rawResi, entry.noPesanan);
@@ -1290,22 +1604,33 @@
           continue;
         }
 
-        const skuParts = [];
-        for (const [k, v] of entry.skuMap.entries()) {
-          skuParts.push(`${k}${v}`);
+        const rawItems = [];
+        const resolvedMap = new Map();
+        for (const [rawSku, qty] of entry.rawSkuMap.entries()) {
+          rawItems.push({ rawSku, qty });
+          const { map, defined } = resolveRawSkuToMap(rawSku, qty);
+          if (!defined) {
+            undefinedSkuTracker.set(rawSku, (undefinedSkuTracker.get(rawSku) || 0) + 1);
+            newUndefinedFound++;
+          }
+          map.forEach((q, k) => resolvedMap.set(k, (resolvedMap.get(k) || 0) + q));
+        }
+
+        resolvedMap.forEach((qty, sku) => {
           pivotEntries.push({
             resi: entry.rawResi,
-            produk: k,
-            jml: v,
+            produk: sku,
+            jml: qty,
             ekspedisi: entry.ekspedisi
           });
-        }
+        });
 
         inputanRows.push({
           resi: resiDisplay,
           rawResi: entry.rawResi,
           noPesanan: entry.noPesanan,
-          sku: skuParts.join("").toUpperCase(),
+          rawItems,
+          sku: formatSkuMapToString(resolvedMap),
           ekspedisi: entry.ekspedisi
         });
 
@@ -1314,17 +1639,22 @@
       }
 
       totalAwbCount = inputanRows.length;
+      updateAliasBadges();
       populateEkspedisiFilter();
       computePivot(document.getElementById("pivotExpFilter").value || "ALL");
 
+      const undefNote = newUndefinedFound > 0 ? ` — ⚠️ Ada kode SKU baru yang belum terdefinisi, silakan lengkapi di popup!` : "";
       showStatus(
-        `Selesai! +${addedCount} resi baru ditambahkan ke Hasil Inputan (${skippedDupCount} duplikat dilewati).`,
+        `Selesai! +${addedCount} resi baru ditambahkan ke Hasil Inputan (${skippedDupCount} duplikat dilewati).${undefNote}`,
         false,
         "ccStatus"
       );
 
       if (ccScanRows.length) {
         renderCrosscheck();
+      }
+      if (newUndefinedFound > 0) {
+        openSkuAliasModal("undefined");
       }
     }
 
@@ -1464,9 +1794,6 @@
       document.getElementById("pivotModal").classList.add("open");
     }
 
-    // =========================================================================
-    // LAPORAN PICK UP WHATSAPP & COPY TOTAL PRODUK GLOBAL
-    // =========================================================================
     function getWaSourceRows() {
       const src = document.getElementById("waSourceSelect").value || "SCAN";
       if (src === "INPUT") return inputanRows;
@@ -1530,13 +1857,9 @@
 
     function openWaReportModal(defaultSource) {
       const sel = document.getElementById("waSourceSelect");
-      if (defaultSource === "INPUT") {
-        sel.value = "INPUT";
-      } else if (defaultSource === "SCAN") {
-        sel.value = ccScanRows.length ? "SCAN" : "INPUT";
-      } else {
-        sel.value = ccScanRows.length ? "SCAN" : "INPUT";
-      }
+      if (defaultSource === "INPUT") sel.value = "INPUT";
+      else if (defaultSource === "SCAN") sel.value = ccScanRows.length ? "SCAN" : "INPUT";
+      else sel.value = ccScanRows.length ? "SCAN" : "INPUT";
       refreshWaReportPreview();
       document.getElementById("waReportModal").classList.add("open");
     }
@@ -1574,9 +1897,6 @@
       copyTableToExcel(html, tsv, "waStatus");
     }
 
-    // =========================================================================
-    // CROSSCHECK INPUT VS SCAN (TOKEN-MATCHING NO.PESANAN / RESI)
-    // =========================================================================
     function buildTokenMaps() {
       const inputTokenMap = new Map();
       inputanRows.forEach((r, idx) => {
@@ -1601,9 +1921,7 @@
       }
       document.getElementById("ccStatus").className = "status-msg";
       document.getElementById("crosscheckModal").classList.add("open");
-      if (ccScanRows.length) {
-        renderCrosscheck();
-      }
+      if (ccScanRows.length) renderCrosscheck();
     }
 
     function parseScanData(text) {
@@ -1907,27 +2225,21 @@
       document.getElementById("ccRightCount").textContent = `${rightRows.length} resi`;
 
       let lHtml = "<thead><tr><th>RESI</th><th>SKU</th><th>EKSPEDISI (EDIT)</th><th>STATUS</th></tr></thead><tbody>";
-      if (!leftRows.length) {
-        lHtml += '<tr><td colspan="4" class="empty-info">Tidak ada data sesuai filter.</td></tr>';
-      } else {
-        leftRows.forEach(r => {
-          lHtml += `<tr class="${r.rowCls}"><td class="mono">${escapeHtml(r.resi)}</td><td class="mono"><b>${escapeHtml(r.sku)}</b></td><td>${buildExpSelectHtml(r.ekspedisi, "in", r.idx)}</td><td>${r.tag}</td></tr>`;
-        });
-      }
+      if (!leftRows.length) lHtml += '<tr><td colspan="4" class="empty-info">Tidak ada data sesuai filter.</td></tr>';
+      else leftRows.forEach(r => {
+        lHtml += `<tr class="${r.rowCls}"><td class="mono">${escapeHtml(r.resi)}</td><td class="mono"><b>${escapeHtml(r.sku)}</b></td><td>${buildExpSelectHtml(r.ekspedisi, "in", r.idx)}</td><td>${r.tag}</td></tr>`;
+      });
       lHtml += "</tbody>";
       document.getElementById("ccLeftTable").innerHTML = lHtml;
 
       let rHtml = "<thead><tr><th>RESI</th><th>SKU</th><th>EKSPEDISI (EDIT)</th><th>STATUS / AKSI</th></tr></thead><tbody>";
-      if (!rightRows.length) {
-        rHtml += '<tr><td colspan="4" class="empty-info">Tidak ada data sesuai filter.</td></tr>';
-      } else {
-        rightRows.forEach(r => {
-          const quickFix = (r.status === "BEDA_EXP" && r.inp)
-            ? ` <button type="button" class="sm success" data-fix-idx="${r.idx}" data-fix-exp="${escapeHtml(r.inp.ekspedisi)}">Samakan</button>`
-            : "";
-          rHtml += `<tr class="${r.rowCls}"><td class="mono">${escapeHtml(r.resi)}</td><td class="mono"><b>${escapeHtml(r.sku)}</b></td><td>${buildExpSelectHtml(r.ekspedisi, "sc", r.idx)}</td><td>${r.tag}${quickFix}</td></tr>`;
-        });
-      }
+      if (!rightRows.length) rHtml += '<tr><td colspan="4" class="empty-info">Tidak ada data sesuai filter.</td></tr>';
+      else rightRows.forEach(r => {
+        const quickFix = (r.status === "BEDA_EXP" && r.inp)
+          ? ` <button type="button" class="sm success" data-fix-idx="${r.idx}" data-fix-exp="${escapeHtml(r.inp.ekspedisi)}">Samakan</button>`
+          : "";
+        rHtml += `<tr class="${r.rowCls}"><td class="mono">${escapeHtml(r.resi)}</td><td class="mono"><b>${escapeHtml(r.sku)}</b></td><td>${buildExpSelectHtml(r.ekspedisi, "sc", r.idx)}</td><td>${r.tag}${quickFix}</td></tr>`;
+      });
       rHtml += "</tbody>";
       const rightTbl = document.getElementById("ccRightTable");
       rightTbl.innerHTML = rHtml;
@@ -1937,10 +2249,7 @@
           let val = sel.value;
           if (val === "__ADD__") {
             const custom = prompt("Masukkan nama ekspedisi / label baru (misal: KIRIMAN KEMARIN):");
-            if (!custom || !custom.trim()) {
-              renderCrosscheck();
-              return;
-            }
+            if (!custom || !custom.trim()) { renderCrosscheck(); return; }
             val = toUpperClean(custom);
           }
           const idx = parseInt(sel.dataset.idx, 10);
@@ -1957,8 +2266,7 @@
 
       rightTbl.querySelectorAll("button[data-fix-idx]").forEach(btn => {
         btn.addEventListener("click", () => {
-          const idx = parseInt(btn.dataset.fixIdx, 10);
-          ccScanRows[idx].ekspedisi = btn.dataset.fixExp;
+          ccScanRows[parseInt(btn.dataset.fixIdx, 10)].ekspedisi = btn.dataset.fixExp;
           renderCrosscheck();
         });
       });
@@ -2002,9 +2310,8 @@
       }
       title.textContent = mode === "merged" ? `DAFTAR RESI DUPLIKAT DIGABUNG (${items.length} RESI)` : `DAFTAR RESI MULTI-SKU (${items.length} RESI)`;
       diffEl.innerHTML = '<div class="empty-info">Pilih salah satu nomor RESI di atas untuk melihat perubahan dari data awal menjadi hasil akhir.</div>';
-      if (!items.length) {
-        listEl.innerHTML = '<div class="empty-info">Tidak ada data pada kategori ini.</div>';
-      } else {
+      if (!items.length) listEl.innerHTML = '<div class="empty-info">Tidak ada data pada kategori ini.</div>';
+      else {
         listEl.innerHTML = items.map(({ key, audit }) => `
           <button type="button" class="resi-item" data-key="${escapeHtml(key)}">
             <div class="code">${escapeHtml(audit.resiDisplay)}</div>
@@ -2261,6 +2568,108 @@
     }
 
     // Event Listeners
+    updateAliasBadges();
+
+    document.getElementById("btnOpenAliasModal").addEventListener("click", () => {
+      openSkuAliasModal(undefinedSkuTracker.size > 0 ? "undefined" : "manage");
+    });
+    document.getElementById("btnCcOpenAlias").addEventListener("click", () => {
+      openSkuAliasModal(undefinedSkuTracker.size > 0 ? "undefined" : "manage");
+    });
+    document.getElementById("btnCloseAliasModal").addEventListener("click", () => {
+      document.getElementById("skuAliasModal").classList.remove("open");
+    });
+    document.getElementById("tabBtnUndefined").addEventListener("click", () => switchAliasTab("undefined"));
+    document.getElementById("tabBtnManage").addEventListener("click", () => switchAliasTab("manage"));
+
+    document.getElementById("btnSaveUndefinedSkus").addEventListener("click", () => {
+      let savedCount = 0;
+      document.querySelectorAll(".undef-input").forEach(inp => {
+        const raw = toUpperClean(inp.dataset.raw);
+        const target = toUpperClean(inp.value).replace(/\s+/g, "");
+        if (raw && target) {
+          skuAliasMap[raw] = target;
+          savedCount++;
+        }
+      });
+      if (savedCount === 0) {
+        showStatus("Belum ada terjemahan yang diisi.", true, "aliasStatus");
+        return;
+      }
+      saveSkuAliases();
+      reapplyAliasesToInputanRows();
+      renderUndefinedSkuTable();
+      renderManageAliasTable();
+      showStatus(`Berhasil menyimpan ${savedCount} kode baru ke kamus & memperbarui semua hasil!`, false, "aliasStatus");
+      if (undefinedSkuTracker.size === 0) {
+        setTimeout(() => document.getElementById("skuAliasModal").classList.remove("open"), 700);
+      }
+    });
+
+    document.getElementById("btnAddAliasSingle").addEventListener("click", () => {
+      const raw = toUpperClean(document.getElementById("newAliasRaw").value);
+      const target = toUpperClean(document.getElementById("newAliasTarget").value).replace(/\s+/g, "");
+      if (!raw || !target) {
+        showStatus("Isi kedua kolom (Kode Mentah & Terjemahan).", true, "aliasStatus");
+        return;
+      }
+      skuAliasMap[raw] = target;
+      document.getElementById("newAliasRaw").value = "";
+      document.getElementById("newAliasTarget").value = "";
+      saveSkuAliases();
+      reapplyAliasesToInputanRows();
+      renderManageAliasTable();
+      renderUndefinedSkuTable();
+      showStatus(`Tersimpan: ${raw} → ${target}`, false, "aliasStatus");
+    });
+
+    document.getElementById("aliasImportCsv").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const matrix = parseDelimited(ev.target.result);
+        if (matrix.length < 2) { showStatus("File CSV kamus kosong.", true, "aliasStatus"); return; }
+        const headers = matrix[0].map(h => toUpperClean(h));
+        const idxRaw = findColIndex(headers, ["KODE_MENTAH", "KODE MENTAH", "RAW"], 0);
+        const idxTarget = findColIndex(headers, ["HASIL_TERJEMAHAN", "HASIL TERJEMAHAN", "TARGET"], 1);
+        let imported = 0;
+        matrix.slice(1).forEach(r => {
+          const raw = toUpperClean(r[idxRaw]);
+          const target = toUpperClean(r[idxTarget]).replace(/\s+/g, "");
+          if (raw && target) {
+            skuAliasMap[raw] = target;
+            imported++;
+          }
+        });
+        saveSkuAliases();
+        reapplyAliasesToInputanRows();
+        renderManageAliasTable();
+        renderUndefinedSkuTable();
+        showStatus(`Berhasil import ${imported} aturan dari CSV ke kamus!`, false, "aliasStatus");
+      };
+      reader.readAsText(file);
+      e.target.value = "";
+    });
+
+    document.getElementById("btnExportAliasCsv").addEventListener("click", () => {
+      const lines = ["Kode_Mentah,Hasil_Terjemahan,Keterangan"];
+      Object.keys(skuAliasMap).sort().forEach(k => {
+        lines.push(`"${k.replace(/"/g, '""')}","${skuAliasMap[k].replace(/"/g, '""')}",""`);
+      });
+      triggerBlobDownload(new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" }), "Master_SKU_Alias_backup.csv", "text/csv;charset=utf-8;");
+    });
+
+    document.getElementById("btnResetAliasDefault").addEventListener("click", () => {
+      if (!confirm("Reset kamus SKU ke 41 aturan bawaan dari Master_SKU_Alias_rows.csv?")) return;
+      skuAliasMap = { ...DEFAULT_SKU_ALIASES };
+      saveSkuAliases();
+      reapplyAliasesToInputanRows();
+      renderManageAliasTable();
+      renderUndefinedSkuTable();
+      showStatus("Kamus berhasil di-reset ke bawaan.", false, "aliasStatus");
+    });
+
     document.getElementById("btnProcess").addEventListener("click", processData);
     document.getElementById("btnInputan").addEventListener("click", openInputanModal);
     document.getElementById("btnPivot").addEventListener("click", openPivotModal);
@@ -2286,7 +2695,7 @@
     document.getElementById("cardMerged").addEventListener("click", () => openDetailModal("merged"));
     document.getElementById("cardMulti").addEventListener("click", () => openDetailModal("multi"));
 
-    ["detailModal", "inputanModal", "pivotModal", "crosscheckModal", "waReportModal"].forEach(id => {
+    ["detailModal", "inputanModal", "pivotModal", "crosscheckModal", "waReportModal", "skuAliasModal"].forEach(id => {
       document.getElementById(id).addEventListener("click", (e) => {
         if (e.target.id === id) e.target.classList.remove("open");
       });
@@ -2297,46 +2706,33 @@
     document.getElementById("btnCloseCrosscheck").addEventListener("click", () => document.getElementById("crosscheckModal").classList.remove("open"));
     document.getElementById("btnCloseWaModal").addEventListener("click", () => document.getElementById("waReportModal").classList.remove("open"));
 
-    // Event Listener: + Tambah Inputan (CSV/Excel) di Crosscheck
     document.getElementById("ccAddInputanFile").addEventListener("change", (e) => {
       const file = e.target.files[0];
       if (!file) return;
       const ext = file.name.split(".").pop().toLowerCase();
 
       if (ext === "xlsx" || ext === "xls") {
-        if (typeof XLSX === "undefined") {
-          showStatus("Library Excel belum termuat.", true, "ccStatus");
-          return;
-        }
+        if (typeof XLSX === "undefined") { showStatus("Library Excel belum termuat.", true, "ccStatus"); return; }
         const reader = new FileReader();
         reader.onload = ev => {
           try {
             const wb = XLSX.read(new Uint8Array(ev.target.result), { type: "array" });
             const matrix = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: "" });
             appendExtraInputanFromMatrix(matrix);
-          } catch (err) {
-            showStatus("Gagal membaca file Excel: " + err.message, true, "ccStatus");
-          }
+          } catch (err) { showStatus("Gagal membaca file Excel: " + err.message, true, "ccStatus"); }
         };
         reader.readAsArrayBuffer(file);
       } else {
         const reader = new FileReader();
-        reader.onload = ev => {
-          const matrix = parseDelimited(ev.target.result);
-          appendExtraInputanFromMatrix(matrix);
-        };
+        reader.onload = ev => appendExtraInputanFromMatrix(parseDelimited(ev.target.result));
         reader.readAsText(file);
       }
       e.target.value = "";
     });
 
-    // Crosscheck Buttons
     document.getElementById("btnCcCompare").addEventListener("click", () => {
       const parsed = parseScanData(document.getElementById("ccScanInput").value);
-      if (!parsed.length) {
-        showStatus("Hasil scan masih kosong atau format tidak terbaca.", true, "ccStatus");
-        return;
-      }
+      if (!parsed.length) { showStatus("Hasil scan masih kosong atau format tidak terbaca.", true, "ccStatus"); return; }
       ccScanRows = parsed;
       ccFocusedSku = null;
       ccDetailFilter = "ISSUE";
@@ -2353,10 +2749,7 @@
       document.getElementById("ccStatus").className = "status-msg";
     });
     document.getElementById("btnCcBatchSyncExp").addEventListener("click", () => {
-      if (!ccScanRows.length || !inputanRows.length) {
-        showStatus("Belum ada data untuk disamakan.", true, "ccStatus");
-        return;
-      }
+      if (!ccScanRows.length || !inputanRows.length) { showStatus("Belum ada data untuk disamakan.", true, "ccStatus"); return; }
       const { inputTokenMap } = buildTokenMaps();
       let updatedCount = 0;
       ccScanRows.forEach(r => {
@@ -2366,11 +2759,7 @@
           updatedCount++;
         }
       });
-      if (updatedCount > 0) {
-        showStatus(`Berhasil menyamakan ${updatedCount} ekspedisi di Hasil Scan mengikuti Hasil Inputan.`, false, "ccStatus");
-      } else {
-        showStatus("Semua ekspedisi yang resinya cocok sudah sama.", false, "ccStatus");
-      }
+      showStatus(updatedCount > 0 ? `Berhasil menyamakan ${updatedCount} ekspedisi di Hasil Scan mengikuti Hasil Inputan.` : "Semua ekspedisi yang resinya cocok sudah sama.", false, "ccStatus");
       renderCrosscheck();
     });
     document.getElementById("btnCcLeftBatchSync").addEventListener("click", () => {
@@ -2397,21 +2786,15 @@
           updated++;
         }
       });
-      if (updated > 0) {
-        showStatus(`Berhasil menyamakan ${updated} ekspedisi di Hasil Scan mengikuti Hasil Inputan.`, false, "ccStatus");
-      }
+      if (updated > 0) showStatus(`Berhasil menyamakan ${updated} ekspedisi di Hasil Scan mengikuti Hasil Inputan.`, false, "ccStatus");
       renderCrosscheck();
     });
     document.getElementById("btnCcBatchInstant").addEventListener("click", () => {
       const targetName = toUpperClean(document.getElementById("ccInstantTargetName").value);
-      if (!targetName) {
-        showStatus("Isi nama ekspedisi baru terlebih dahulu (misal: INSTAN atau SAMEDAY).", true, "ccStatus");
-        return;
-      }
+      if (!targetName) { showStatus("Isi nama ekspedisi baru terlebih dahulu (misal: INSTAN atau SAMEDAY).", true, "ccStatus"); return; }
       const scope = document.getElementById("ccInstantScope").value || "BOTH";
       let updatedIn = 0;
       let updatedSc = 0;
-
       if (scope === "BOTH" || scope === "INPUT") {
         inputanRows.forEach(r => {
           if (isInstantOrSameday(r.ekspedisi) && toUpperClean(r.ekspedisi) !== targetName) {
@@ -2422,7 +2805,6 @@
         });
         if (updatedIn > 0) populateEkspedisiFilter();
       }
-
       if (scope === "BOTH" || scope === "SCAN") {
         ccScanRows.forEach(r => {
           if (isInstantOrSameday(r.ekspedisi) && toUpperClean(r.ekspedisi) !== targetName) {
@@ -2431,17 +2813,12 @@
           }
         });
       }
-
       const total = updatedIn + updatedSc;
-      if (total > 0) {
-        showStatus(`Berhasil mengganti ${total} ekspedisi Instant/Sameday menjadi "${targetName}" (${updatedIn} Input, ${updatedSc} Scan).`, false, "ccStatus");
-      } else {
-        showStatus(`Tidak ada ekspedisi Instant/Sameday yang perlu diubah ke "${targetName}".`, false, "ccStatus");
-      }
+      showStatus(total > 0 ? `Berhasil mengganti ${total} ekspedisi Instant/Sameday menjadi "${targetName}" (${updatedIn} Input, ${updatedSc} Scan).` : `Tidak ada ekspedisi Instant/Sameday yang perlu diubah ke "${targetName}".`, false, "ccStatus");
       renderCrosscheck();
     });
     document.getElementById("btnCcSample").addEventListener("click", () => {
-      const sampleScan = [
+      document.getElementById("ccScanInput").value = [
         "RESI\tSKU\tEKSPEDISI",
         "GTL1000000001\tXYZN1\tGTL",
         "JNT1000000002\tXYZN2\tJNT REGULER",
@@ -2451,7 +2828,6 @@
         "GTL1000000006\tXYZN2\tGOJEK INSTANT",
         "GTL9999999999\tXYZT1\tGTL"
       ].join("\n");
-      document.getElementById("ccScanInput").value = sampleScan;
       document.getElementById("btnCcCompare").click();
     });
     document.getElementById("btnCcCopyScan").addEventListener("click", () => {
@@ -2469,7 +2845,6 @@
       });
     });
 
-    // Main & Modal Copy/Export Buttons
     document.getElementById("btnCopyInputan").addEventListener("click", () => copyWithFallback(buildInputanExport("\t"), "inputanStatus"));
     document.getElementById("btnCopyInputanExcel").addEventListener("click", () => {
       if (!inputanRows.length) { showStatus("Belum ada data hasil inputan untuk disalin.", true, "inputanStatus"); return; }
@@ -2539,6 +2914,7 @@
       document.getElementById("resultCard").style.display = "none";
       document.getElementById("statusMsg").className = "status-msg";
       processedRows = []; inputanRows = []; pivotEntries = []; pivotRows = []; totalAwbCount = 0; auditMap = new Map();
+      undefinedSkuTracker = new Map(); updateAliasBadges();
       uploadedXlsxBuffer = null; uploadedFileName = ""; updateOriginalModeBadge();
     });
 
