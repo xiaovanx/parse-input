@@ -487,7 +487,7 @@
         </label>
       </div>
       <div class="note" style="margin-top:0; margin-bottom:10px;">
-        Khusus ekspedisi <b>Instant / Sameday / Gojek / Grab / Lalamove</b>, kolom <b>RESI</b> otomatis memakai <b>NO PESANAN</b>.
+        Khusus <b>Anteraja Instant/Sameday</b>, kolom <b>RESI</b> otomatis berisi <code>NO.PESANAN / RESI</code> dalam 1 kolom. Untuk ekspedisi <b>Instant/Sameday lainnya</b> (Gojek/Grab/Lalamove), memakai <b>NO PESANAN</b>.
       </div>
       <div id="inputanStatus" class="status-msg" style="margin-bottom:10px; margin-top:0;"></div>
       <div class="mini-table-wrap">
@@ -656,6 +656,29 @@
       const exp = toUpperClean(ekspedisi);
       if (!exp) return false;
       return /(INSTAN|INSTANT|SAMEDAY|SAME\s*DAY|GOJEK|GOSEND|GO-SEND|GRAB|LALAMOVE|ANTERAJASAMEDAY)/i.test(exp);
+    }
+
+    function isAnterajaInstantOrSameday(ekspedisi) {
+      const exp = toUpperClean(ekspedisi);
+      if (!exp) return false;
+      const isAnteraja = /(ANTERAJA|ANTER\s*AJA)/i.test(exp);
+      const isInstanOrSame = /(INSTAN|INSTANT|SAMEDAY|SAME\s*DAY)/i.test(exp);
+      return isAnteraja && isInstanOrSame;
+    }
+
+    function splitResiTokens(raw) {
+      return String(raw ?? "")
+        .split("/")
+        .map(s => toUpperClean(s))
+        .filter(Boolean);
+    }
+
+    function getMatchFromTokenMap(rawResi, tokenMap) {
+      const tokens = splitResiTokens(rawResi);
+      for (const t of tokens) {
+        if (tokenMap.has(t)) return tokenMap.get(t);
+      }
+      return null;
     }
 
     function sanitizeSheetName(name, usedNames) {
@@ -1014,9 +1037,18 @@
             audit.afterRows.push(itemObj);
           });
 
-          const resiUntukInputan = (isInstantOrSameday(ekspedisiVal) && noPesananVal) ? noPesananVal : resiKey;
+          // Khusus Anteraja Instant/Sameday: gabung NO.PESANAN / RESI dalam 1 kolom
+          let resiUntukInputan = resiKey;
+          if (isAnterajaInstantOrSameday(ekspedisiVal) && noPesananVal && resiKey && noPesananVal !== resiKey) {
+            resiUntukInputan = `${noPesananVal} / ${resiKey}`;
+          } else if (isInstantOrSameday(ekspedisiVal) && noPesananVal) {
+            resiUntukInputan = noPesananVal;
+          }
+
           inputanRows.push({
             resi: resiUntukInputan,
+            rawResi: resiKey,
+            noPesanan: noPesananVal,
             sku: skuParts.join("").toUpperCase(),
             ekspedisi: ekspedisiVal
           });
@@ -1186,8 +1218,25 @@
     }
 
     // =========================================================================
-    // CROSSCHECK INPUT VS SCAN (LAYAR ATAS PIVOT + LAYAR BAWAH SPLIT EDITABLE)
+    // CROSSCHECK INPUT VS SCAN (TOKEN-MATCHING NO.PESANAN / RESI)
     // =========================================================================
+    function buildTokenMaps() {
+      const inputTokenMap = new Map();
+      inputanRows.forEach((r, idx) => {
+        const obj = { ...r, idx, skuMap: parseSkuString(r.sku) };
+        const tokens = new Set([...splitResiTokens(r.resi), ...splitResiTokens(r.rawResi), ...splitResiTokens(r.noPesanan)]);
+        tokens.forEach(t => { if (t) inputTokenMap.set(t, obj); });
+      });
+
+      const scanTokenMap = new Map();
+      ccScanRows.forEach((r, idx) => {
+        const obj = { ...r, idx, skuMap: parseSkuString(r.sku) };
+        splitResiTokens(r.resi).forEach(t => { if (t) scanTokenMap.set(t, obj); });
+      });
+
+      return { inputTokenMap, scanTokenMap };
+    }
+
     function openCrosscheckModal() {
       if (!inputanRows.length) {
         showStatus("Proses data inputan dulu sebelum membuka Crosscheck Scan.", true, "statusMsg");
@@ -1234,40 +1283,43 @@
       return Array.from(set).sort((a, b) => a.localeCompare(b));
     }
 
-    function getExpeditionIssueCount(expKey, inputMap, scanMap) {
+    function getExpeditionIssueCount(expKey, inputTokenMap, scanTokenMap) {
       const matches = (r) => expKey === "ALL" || toUpperClean(r.ekspedisi) === expKey;
-      const resis = new Set();
-      inputanRows.forEach(r => { if (matches(r)) resis.add(r.resi); });
-      ccScanRows.forEach(r => { if (matches(r)) resis.add(r.resi); });
-
       let issueCount = 0;
-      resis.forEach(resi => {
-        const inp = inputMap.get(resi);
-        const sc = scanMap.get(resi);
-        if (!inp || !sc) {
-          issueCount++;
-        } else if (!skuMapsEqual(inp.skuMap, sc.skuMap)) {
-          issueCount++;
-        } else if (toUpperClean(inp.ekspedisi) !== toUpperClean(sc.ekspedisi)) {
-          issueCount++;
-        }
+
+      const matchedScanIndices = new Set();
+      inputanRows.forEach(r => {
+        const sc = getMatchFromTokenMap(r.resi, scanTokenMap) || getMatchFromTokenMap(r.rawResi, scanTokenMap) || getMatchFromTokenMap(r.noPesanan, scanTokenMap);
+        if (sc) matchedScanIndices.add(sc.idx);
+        if (!matches(r) && !(sc && matches(sc))) return;
+        const inMap = parseSkuString(r.sku);
+        if (!sc) issueCount++;
+        else if (!skuMapsEqual(inMap, sc.skuMap)) issueCount++;
+        else if (toUpperClean(r.ekspedisi) !== toUpperClean(sc.ekspedisi)) issueCount++;
       });
+
+      ccScanRows.forEach((r, idx) => {
+        if (matchedScanIndices.has(idx)) return;
+        if (!matches(r)) return;
+        issueCount++;
+      });
+
       return issueCount;
     }
 
-    function populateCcExpFilter(inputMap, scanMap) {
+    function populateCcExpFilter(inputTokenMap, scanTokenMap) {
       const sel = document.getElementById("ccExpFilter");
       const prev = sel.value || "ALL";
       const exps = getActiveExpeditionList();
 
-      const allIssues = getExpeditionIssueCount("ALL", inputMap, scanMap);
+      const allIssues = getExpeditionIssueCount("ALL", inputTokenMap, scanTokenMap);
       const allLabel = allIssues === 0
         ? `✅ SEMUA EKSPEDISI (${exps.length})`
         : `⚠️ SEMUA EKSPEDISI (${allIssues} belum klop)`;
 
       sel.innerHTML = `<option value="ALL">${escapeHtml(allLabel)}</option>` +
         exps.map(e => {
-          const issues = getExpeditionIssueCount(e, inputMap, scanMap);
+          const issues = getExpeditionIssueCount(e, inputTokenMap, scanTokenMap);
           const lbl = issues === 0 ? `✅ ${e}` : `⚠️ ${e} (${issues})`;
           return `<option value="${escapeHtml(e)}">${escapeHtml(lbl)}</option>`;
         }).join("");
@@ -1284,23 +1336,19 @@
         `<option value="__ADD__">+ Tambah...</option></select>`;
     }
 
-    function countExpMismatches() {
-      const inputExpMap = new Map();
-      inputanRows.forEach(r => inputExpMap.set(r.resi, toUpperClean(r.ekspedisi) || "TANPA EKSPEDISI"));
+    function countExpMismatches(inputTokenMap) {
       let count = 0;
       ccScanRows.forEach(r => {
-        if (inputExpMap.has(r.resi)) {
-          const targetExp = inputExpMap.get(r.resi);
-          if (toUpperClean(r.ekspedisi) !== targetExp) count++;
-        }
+        const inp = getMatchFromTokenMap(r.resi, inputTokenMap);
+        if (inp && toUpperClean(r.ekspedisi) !== toUpperClean(inp.ekspedisi)) count++;
       });
       return count;
     }
 
-    function updateBatchSyncBtn() {
+    function updateBatchSyncBtn(inputTokenMap) {
       const btn = document.getElementById("btnCcBatchSyncExp");
       if (!btn) return;
-      const diffCount = ccScanRows.length ? countExpMismatches() : 0;
+      const diffCount = ccScanRows.length ? countExpMismatches(inputTokenMap) : 0;
       btn.textContent = `Samakan Semua Ekspedisi (${diffCount})`;
       btn.disabled = diffCount === 0;
     }
@@ -1315,16 +1363,19 @@
       btn.disabled = (inCount + scCount) === 0;
     }
 
+    function updatePivotEntriesForRow(inputRow, newExp) {
+      const tokens = new Set([...splitResiTokens(inputRow.resi), ...splitResiTokens(inputRow.rawResi), ...splitResiTokens(inputRow.noPesanan)]);
+      pivotEntries.forEach(pe => {
+        if (tokens.has(toUpperClean(pe.resi))) pe.ekspedisi = newExp;
+      });
+    }
+
     function renderCrosscheck() {
       document.getElementById("ccResultsArea").style.display = "block";
+      const { inputTokenMap, scanTokenMap } = buildTokenMaps();
 
-      const inputMap = new Map();
-      inputanRows.forEach((r, idx) => inputMap.set(r.resi, { ...r, idx, skuMap: parseSkuString(r.sku) }));
-      const scanMap = new Map();
-      ccScanRows.forEach((r, idx) => scanMap.set(r.resi, { ...r, idx, skuMap: parseSkuString(r.sku) }));
-
-      populateCcExpFilter(inputMap, scanMap);
-      updateBatchSyncBtn();
+      populateCcExpFilter(inputTokenMap, scanTokenMap);
+      updateBatchSyncBtn(inputTokenMap);
       updateInstantBatchInfo();
       const selectedExp = document.getElementById("ccExpFilter").value || "ALL";
 
@@ -1402,12 +1453,12 @@
             ccDetailFilter = "ISSUE";
           }
           syncCcFilterPills();
-          renderCcBottom(inputMap, scanMap, selectedExp);
+          renderCcBottom(inputTokenMap, scanTokenMap, selectedExp);
           document.getElementById("ccBottomAnchor").scrollIntoView({ behavior: "smooth", block: "start" });
         });
       });
 
-      renderCcBottom(inputMap, scanMap, selectedExp);
+      renderCcBottom(inputTokenMap, scanTokenMap, selectedExp);
     }
 
     function syncCcFilterPills() {
@@ -1416,14 +1467,14 @@
       });
     }
 
-    function renderCcBottom(inputMap, scanMap, selectedExp) {
+    function renderCcBottom(inputTokenMap, scanTokenMap, selectedExp) {
       const targetLbl = document.getElementById("ccActiveTargetLabel");
       targetLbl.textContent = ccFocusedSku ? `Fokus SKU: ${ccFocusedSku} (klik 'Semua' untuk reset)` : "";
 
       const matchesExp = (r) => selectedExp === "ALL" || toUpperClean(r.ekspedisi) === selectedExp;
 
       const leftRows = inputanRows.map((r, idx) => {
-        const sc = scanMap.get(r.resi);
+        const sc = getMatchFromTokenMap(r.resi, scanTokenMap) || getMatchFromTokenMap(r.rawResi, scanTokenMap) || getMatchFromTokenMap(r.noPesanan, scanTokenMap);
         const inMap = parseSkuString(r.sku);
         let status = "OK";
         let tag = '<span class="cc-tag ok">✅ KLOP</span>';
@@ -1453,7 +1504,7 @@
       });
 
       const rightRows = ccScanRows.map((r, idx) => {
-        const inp = inputMap.get(r.resi);
+        const inp = getMatchFromTokenMap(r.resi, inputTokenMap);
         const scMap = parseSkuString(r.sku);
         let status = "OK";
         let tag = '<span class="cc-tag ok">✅ KLOP</span>';
@@ -1485,7 +1536,6 @@
       ccLastLeftRows = leftRows;
       ccLastRightRows = rightRows;
 
-      // Update tombol Batch Samakan di header panel kiri & kanan
       const leftDiffCount = leftRows.filter(r => r.sc && toUpperClean(r.ekspedisi) !== toUpperClean(r.sc.ekspedisi)).length;
       const btnLeftSync = document.getElementById("btnCcLeftBatchSync");
       btnLeftSync.textContent = `Samakan dari Scan (${leftDiffCount})`;
@@ -1538,9 +1588,8 @@
           }
           const idx = parseInt(sel.dataset.idx, 10);
           if (sel.dataset.side === "in") {
-            const resi = inputanRows[idx].resi;
             inputanRows[idx].ekspedisi = val;
-            pivotEntries.forEach(pe => { if (pe.resi === resi) pe.ekspedisi = val; });
+            updatePivotEntriesForRow(inputanRows[idx], val);
             populateEkspedisiFilter();
           } else {
             ccScanRows[idx].ekspedisi = val;
@@ -1793,7 +1842,7 @@
         const inputanStartRow = includeHeader ? 2 : 1;
         const inputanLastRow = Math.max(wsInputan.rowCount, inputanStartRow);
         if (includeHeader && wsInputan.rowCount >= 1) wsInputan.autoFilter = `A1:C${wsInputan.rowCount}`;
-        wsInputan.columns = [{ width: 22 }, { width: 26 }, { width: 18 }];
+        wsInputan.columns = [{ width: 32 }, { width: 26 }, { width: 18 }];
 
         const wsDetail = wb.addWorksheet(sanitizeSheetName("DETAIL RESI", usedSheetNames));
         const dHead = wsDetail.addRow(["EKSPEDISI", "RESI", "PRODUK", "JML"]);
@@ -1893,7 +1942,7 @@
     document.getElementById("btnCcClearScan").addEventListener("click", () => {
       document.getElementById("ccScanInput").value = "";
       ccScanRows = [];
-      updateBatchSyncBtn();
+      updateBatchSyncBtn(new Map());
       updateInstantBatchInfo();
       document.getElementById("ccResultsArea").style.display = "none";
       document.getElementById("ccStatus").className = "status-msg";
@@ -1903,16 +1952,13 @@
         showStatus("Belum ada data untuk disamakan.", true, "ccStatus");
         return;
       }
-      const inputExpMap = new Map();
-      inputanRows.forEach(r => inputExpMap.set(r.resi, toUpperClean(r.ekspedisi) || "TANPA EKSPEDISI"));
+      const { inputTokenMap } = buildTokenMaps();
       let updatedCount = 0;
       ccScanRows.forEach(r => {
-        if (inputExpMap.has(r.resi)) {
-          const targetExp = inputExpMap.get(r.resi);
-          if (toUpperClean(r.ekspedisi) !== targetExp) {
-            r.ekspedisi = targetExp;
-            updatedCount++;
-          }
+        const inp = getMatchFromTokenMap(r.resi, inputTokenMap);
+        if (inp && toUpperClean(r.ekspedisi) !== toUpperClean(inp.ekspedisi)) {
+          r.ekspedisi = toUpperClean(inp.ekspedisi);
+          updatedCount++;
         }
       });
       if (updatedCount > 0) {
@@ -1928,7 +1974,7 @@
         if (r.sc && toUpperClean(r.ekspedisi) !== toUpperClean(r.sc.ekspedisi)) {
           const newExp = toUpperClean(r.sc.ekspedisi);
           inputanRows[r.idx].ekspedisi = newExp;
-          pivotEntries.forEach(pe => { if (pe.resi === r.resi) pe.ekspedisi = newExp; });
+          updatePivotEntriesForRow(inputanRows[r.idx], newExp);
           updated++;
         }
       });
@@ -1962,22 +2008,14 @@
       let updatedSc = 0;
 
       if (scope === "BOTH" || scope === "INPUT") {
-        const changedResi = new Set();
         inputanRows.forEach(r => {
           if (isInstantOrSameday(r.ekspedisi) && toUpperClean(r.ekspedisi) !== targetName) {
             r.ekspedisi = targetName;
-            changedResi.add(r.resi);
+            updatePivotEntriesForRow(r, targetName);
             updatedIn++;
           }
         });
-        if (changedResi.size > 0) {
-          pivotEntries.forEach(pe => {
-            if (isInstantOrSameday(pe.ekspedisi) || changedResi.has(pe.resi)) {
-              pe.ekspedisi = targetName;
-            }
-          });
-          populateEkspedisiFilter();
-        }
+        if (updatedIn > 0) populateEkspedisiFilter();
       }
 
       if (scope === "BOTH" || scope === "SCAN") {
@@ -2116,12 +2154,12 @@
         makeRow("5", "Dedi", "XYZT", "1", "GTL", "GTL1000000004", "587822000000000004"),
         makeRow("", "Dedi", "XYZO", "1", "GTL", "", ""),
         makeRow("6", "Citra", "XYZT", "2", "GTL", "GTL1000000003", "587822000000000003"),
-        makeRow("7", "Eka", "XYZN", "1", "ANTERAJA", "ANT1000000005", "587822000000000005"),
-        makeRow("8", "Eka", "XYZO", "2", "ANTERAJA", "ANT1000000005", "587822000000000005"),
+        makeRow("7", "Eka", "XYZN", "1", "ANTERAJASAMEDAY", "ANT1000000005", "587822000000000005"),
+        makeRow("8", "Eka", "XYZO", "2", "ANTERAJASAMEDAY", "ANT1000000005", "587822000000000005"),
         makeRow("9", "Fajar", "xyzn", "1", "gtl", "gtl1000000006", "587822000000000006"),
         makeRow("10", "Citra", "XYZT", "1", "GTL", "GTL1000000003", "587822000000000003"),
-        makeRow("11", "Eka", "XYZN", "1", "ANTERAJA", "ANT1000000005", "587822000000000005"),
-        makeRow("12", "Eka", "XYZT", "1", "ANTERAJA", "ANT1000000005", "587822000000000005"),
+        makeRow("11", "Eka", "XYZN", "1", "ANTERAJASAMEDAY", "ANT1000000005", "587822000000000005"),
+        makeRow("12", "Eka", "XYZT", "1", "ANTERAJASAMEDAY", "ANT1000000005", "587822000000000005"),
         makeRow("13", "Fajar", "XYZN", "1", "GTL", "GTL1000000006", "587822000000000006"),
         makeRow("14", "Gina", "XYZO", "1", "JNT", "JNT1000000007", "587822000000000007")
       ].join("\n");
