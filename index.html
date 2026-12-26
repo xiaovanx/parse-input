@@ -328,6 +328,12 @@
       gap: 6px;
       flex-wrap: wrap;
     }
+    .cc-pane-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
     .cc-pane-wrap { overflow-x: auto; max-height: 360px; }
     tr.cc-missing-scan { background: #fef2f2; }
     tr.cc-missing-input { background: #fffbeb; }
@@ -546,7 +552,7 @@
           <span>LAYAR ATAS: Pivot Perbandingan (Input vs Scan)</span>
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <label for="ccExpFilter" style="font-size:0.8rem;">Ekspedisi:</label>
-            <select id="ccExpFilter" class="filter-select" style="min-width:160px; padding:6px 10px;"></select>
+            <select id="ccExpFilter" class="filter-select" style="min-width:210px; padding:6px 10px;"></select>
           </div>
         </div>
         <div id="ccSuggestBox" class="cc-suggest-box" style="display:none;"></div>
@@ -588,7 +594,10 @@
           <div class="cc-pane">
             <div class="cc-pane-head">
               <span>HASIL INPUTAN (KIRI)</span>
-              <span id="ccLeftCount" style="color:#475569;">0 resi</span>
+              <div class="cc-pane-actions">
+                <button type="button" id="btnCcLeftBatchSync" class="purple sm" disabled title="Ubah ekspedisi di Hasil Inputan yang tampil agar mengikuti Hasil Scan">Samakan dari Scan (0)</button>
+                <span id="ccLeftCount" style="color:#475569;">0 resi</span>
+              </div>
             </div>
             <div class="cc-pane-wrap">
               <table id="ccLeftTable"></table>
@@ -597,7 +606,10 @@
           <div class="cc-pane">
             <div class="cc-pane-head">
               <span>HASIL SCAN (KANAN)</span>
-              <span id="ccRightCount" style="color:#475569;">0 resi</span>
+              <div class="cc-pane-actions">
+                <button type="button" id="btnCcRightBatchSync" class="success sm" disabled title="Ubah ekspedisi di Hasil Scan yang tampil agar mengikuti Hasil Inputan">Samakan dari Input (0)</button>
+                <span id="ccRightCount" style="color:#475569;">0 resi</span>
+              </div>
             </div>
             <div class="cc-pane-wrap">
               <table id="ccRightTable"></table>
@@ -688,6 +700,8 @@
     let ccScanRows = [];
     let ccDetailFilter = "ISSUE";
     let ccFocusedSku = null;
+    let ccLastLeftRows = [];
+    let ccLastRightRows = [];
 
     function updateOriginalModeBadge() {
       const badge = document.getElementById("originalModeBadge");
@@ -1213,15 +1227,51 @@
       return Array.from(set).sort((a, b) => a.localeCompare(b));
     }
 
-    function populateCcExpFilter() {
+    function getActiveExpeditionList() {
+      const set = new Set();
+      inputanRows.forEach(r => set.add(toUpperClean(r.ekspedisi) || "TANPA EKSPEDISI"));
+      ccScanRows.forEach(r => set.add(toUpperClean(r.ekspedisi) || "TANPA EKSPEDISI"));
+      return Array.from(set).sort((a, b) => a.localeCompare(b));
+    }
+
+    function getExpeditionIssueCount(expKey, inputMap, scanMap) {
+      const matches = (r) => expKey === "ALL" || toUpperClean(r.ekspedisi) === expKey;
+      const resis = new Set();
+      inputanRows.forEach(r => { if (matches(r)) resis.add(r.resi); });
+      ccScanRows.forEach(r => { if (matches(r)) resis.add(r.resi); });
+
+      let issueCount = 0;
+      resis.forEach(resi => {
+        const inp = inputMap.get(resi);
+        const sc = scanMap.get(resi);
+        if (!inp || !sc) {
+          issueCount++;
+        } else if (!skuMapsEqual(inp.skuMap, sc.skuMap)) {
+          issueCount++;
+        } else if (toUpperClean(inp.ekspedisi) !== toUpperClean(sc.ekspedisi)) {
+          issueCount++;
+        }
+      });
+      return issueCount;
+    }
+
+    function populateCcExpFilter(inputMap, scanMap) {
       const sel = document.getElementById("ccExpFilter");
       const prev = sel.value || "ALL";
-      const exps = getAllExpeditionOptions().filter(e =>
-        inputanRows.some(r => toUpperClean(r.ekspedisi) === e) ||
-        ccScanRows.some(r => toUpperClean(r.ekspedisi) === e)
-      );
-      sel.innerHTML = `<option value="ALL">SEMUA EKSPEDISI (${exps.length})</option>` +
-        exps.map(e => `<option value="${escapeHtml(e)}">${escapeHtml(e)}</option>`).join("");
+      const exps = getActiveExpeditionList();
+
+      const allIssues = getExpeditionIssueCount("ALL", inputMap, scanMap);
+      const allLabel = allIssues === 0
+        ? `✅ SEMUA EKSPEDISI (${exps.length})`
+        : `⚠️ SEMUA EKSPEDISI (${allIssues} belum klop)`;
+
+      sel.innerHTML = `<option value="ALL">${escapeHtml(allLabel)}</option>` +
+        exps.map(e => {
+          const issues = getExpeditionIssueCount(e, inputMap, scanMap);
+          const lbl = issues === 0 ? `✅ ${e}` : `⚠️ ${e} (${issues})`;
+          return `<option value="${escapeHtml(e)}">${escapeHtml(lbl)}</option>`;
+        }).join("");
+
       sel.value = (prev === "ALL" || exps.includes(prev)) ? prev : "ALL";
     }
 
@@ -1267,15 +1317,16 @@
 
     function renderCrosscheck() {
       document.getElementById("ccResultsArea").style.display = "block";
-      populateCcExpFilter();
-      updateBatchSyncBtn();
-      updateInstantBatchInfo();
-      const selectedExp = document.getElementById("ccExpFilter").value || "ALL";
 
       const inputMap = new Map();
       inputanRows.forEach((r, idx) => inputMap.set(r.resi, { ...r, idx, skuMap: parseSkuString(r.sku) }));
       const scanMap = new Map();
       ccScanRows.forEach((r, idx) => scanMap.set(r.resi, { ...r, idx, skuMap: parseSkuString(r.sku) }));
+
+      populateCcExpFilter(inputMap, scanMap);
+      updateBatchSyncBtn();
+      updateInstantBatchInfo();
+      const selectedExp = document.getElementById("ccExpFilter").value || "ALL";
 
       const filteredIn = selectedExp === "ALL" ? inputanRows : inputanRows.filter(r => toUpperClean(r.ekspedisi) === selectedExp);
       const filteredSc = selectedExp === "ALL" ? ccScanRows : ccScanRows.filter(r => toUpperClean(r.ekspedisi) === selectedExp);
@@ -1430,6 +1481,20 @@
         if (ccDetailFilter === "BELUM_SCAN") return false;
         return r.status === ccDetailFilter;
       });
+
+      ccLastLeftRows = leftRows;
+      ccLastRightRows = rightRows;
+
+      // Update tombol Batch Samakan di header panel kiri & kanan
+      const leftDiffCount = leftRows.filter(r => r.sc && toUpperClean(r.ekspedisi) !== toUpperClean(r.sc.ekspedisi)).length;
+      const btnLeftSync = document.getElementById("btnCcLeftBatchSync");
+      btnLeftSync.textContent = `Samakan dari Scan (${leftDiffCount})`;
+      btnLeftSync.disabled = leftDiffCount === 0;
+
+      const rightDiffCount = rightRows.filter(r => r.inp && toUpperClean(r.ekspedisi) !== toUpperClean(r.inp.ekspedisi)).length;
+      const btnRightSync = document.getElementById("btnCcRightBatchSync");
+      btnRightSync.textContent = `Samakan dari Input (${rightDiffCount})`;
+      btnRightSync.disabled = rightDiffCount === 0;
 
       document.getElementById("ccLeftCount").textContent = `${leftRows.length} resi`;
       document.getElementById("ccRightCount").textContent = `${rightRows.length} resi`;
@@ -1857,6 +1922,35 @@
       }
       renderCrosscheck();
     });
+    document.getElementById("btnCcLeftBatchSync").addEventListener("click", () => {
+      let updated = 0;
+      ccLastLeftRows.forEach(r => {
+        if (r.sc && toUpperClean(r.ekspedisi) !== toUpperClean(r.sc.ekspedisi)) {
+          const newExp = toUpperClean(r.sc.ekspedisi);
+          inputanRows[r.idx].ekspedisi = newExp;
+          pivotEntries.forEach(pe => { if (pe.resi === r.resi) pe.ekspedisi = newExp; });
+          updated++;
+        }
+      });
+      if (updated > 0) {
+        populateEkspedisiFilter();
+        showStatus(`Berhasil menyamakan ${updated} ekspedisi di Hasil Inputan mengikuti Hasil Scan.`, false, "ccStatus");
+      }
+      renderCrosscheck();
+    });
+    document.getElementById("btnCcRightBatchSync").addEventListener("click", () => {
+      let updated = 0;
+      ccLastRightRows.forEach(r => {
+        if (r.inp && toUpperClean(r.ekspedisi) !== toUpperClean(r.inp.ekspedisi)) {
+          ccScanRows[r.idx].ekspedisi = toUpperClean(r.inp.ekspedisi);
+          updated++;
+        }
+      });
+      if (updated > 0) {
+        showStatus(`Berhasil menyamakan ${updated} ekspedisi di Hasil Scan mengikuti Hasil Inputan.`, false, "ccStatus");
+      }
+      renderCrosscheck();
+    });
     document.getElementById("btnCcBatchInstant").addEventListener("click", () => {
       const targetName = toUpperClean(document.getElementById("ccInstantTargetName").value);
       if (!targetName) {
@@ -1907,7 +2001,7 @@
       const sampleScan = [
         "RESI\tSKU\tEKSPEDISI",
         "GTL1000000001\tXYZN1\tGTL",
-        "JNT1000000002\tXYZN2\tJNT",
+        "JNT1000000002\tXYZN2\tJNT REGULER",
         "GTL1000000003\tXYZT4\tJNT",
         "GTL1000000004\tXYZO1XYZT1\tGTL",
         "ANT1000000005\tXYZN2XYZO2XYZT1\tANTERAJASAMEDAY",
