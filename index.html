@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pengolah Data Resi & SKU</title>
-    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
   <style>
     :root {
@@ -72,8 +72,8 @@
     button.wa:hover { background: #15803d; }
     button.wa-dark { background: #1f2937; color: #fff; }
     button.wa-dark:hover { background: #111827; }
-    button.purple { background: var(--purple); }
-    button.purple:hover { background: #5b21b6; }
+    button.purple, .file-label.purple { background: var(--purple); }
+    button.purple:hover, .file-label.purple:hover { background: #5b21b6; }
     button.orange { background: var(--orange); }
     button.orange:hover { background: #9a3412; }
     button.danger { background: var(--danger); }
@@ -538,7 +538,7 @@
         </label>
       </div>
       <div class="note" style="margin-top:0; margin-bottom:10px;">
-        Khusus <b>Anteraja Instant/Sameday</b>, kolom <b>RESI</b> otomatis berisi <code>NO.PESANAN / RESI</code> dalam 1 kolom. Untuk ekspedisi <b>Instant/Sameday lainnya</b> (Gojek/Grab/Lalamove), memakai <b>NO PESANAN</b>.
+        Khusus <b>Anteraja Instant/Sameday</b>, kolom <b>RESI</b> otomatis berisi <code>NO.PESANAN / RESI</code> dalam 1 kolom. Untuk ekspedisi <b>Instant/Sameday lainnya</b> (Gojek/Grab/Lalamove/SPX Instant/Sameday), memakai <b>NO PESANAN</b>.
       </div>
       <div id="inputanStatus" class="status-msg" style="margin-bottom:10px; margin-top:0;"></div>
       <div class="mini-table-wrap">
@@ -591,6 +591,8 @@
       <textarea id="ccScanInput" style="min-height:92px;" placeholder="Paste Hasil Scan di sini (3 kolom: RESI, SKU, EKSPEDISI)... Contoh:&#10;GTL1000000001	XYZN1	GTL&#10;JNT1000000002	XYZN2	JNT"></textarea>
       <div class="row-actions" style="margin-top:8px; margin-bottom:10px;">
         <button id="btnCcCompare" type="button" class="danger">Bandingkan Sekarang</button>
+        <label class="file-label purple" for="ccAddInputanFile">+ Tambah Inputan (CSV/Excel)</label>
+        <input type="file" id="ccAddInputanFile" accept=".xlsx,.xls,.csv,.tsv,.txt" />
         <button id="btnCcSample" type="button" class="secondary">Isi Contoh Scan</button>
         <button id="btnCcClearScan" type="button" class="secondary">Bersihkan Scan</button>
         <button id="btnCcBatchSyncExp" type="button" class="purple" disabled>Samakan Semua Ekspedisi (0)</button>
@@ -761,6 +763,40 @@
       const isAnteraja = /(ANTERAJA|ANTER\s*AJA)/i.test(exp);
       const isInstanOrSame = /(INSTAN|INSTANT|SAMEDAY|SAME\s*DAY)/i.test(exp);
       return isAnteraja && isInstanOrSame;
+    }
+
+    // Normalisasi Nama Jasa Kirim agar seragam dengan Hasil Inputan & Scan
+    function normalizeEkspedisiName(raw) {
+      let exp = toUpperClean(raw);
+      if (!exp) return "TANPA EKSPEDISI";
+      exp = exp.replace(/^(SHOPEE|LAZADA|TOKOPEDIA|TIKTOK|BLIBLI)-[A-Z]{2}-/i, "").trim();
+
+      if (/ANTERAJA.*(SAMEDAY|SAME\s*DAY)/i.test(exp)) return "ANTERAJASAMEDAY";
+      if (/ANTERAJA.*(INSTAN|INSTANT)/i.test(exp)) return "ANTERAJAINSTAN";
+      if (/^ANTERAJA\b/i.test(exp)) return "ANTERAJA";
+      if (/SPX.*(SAMEDAY|SAME\s*DAY)/i.test(exp)) return "SPX SAMEDAY";
+      if (/SPX.*(INSTAN|INSTANT)/i.test(exp)) return "SPX INSTAN";
+      if (/^SPX\b/i.test(exp)) return "SPX";
+      if (/ID\s*EXPRESS/i.test(exp)) return "ID EXPRESS";
+      if (/J&T\s*CARGO/i.test(exp)) return "J&T CARGO";
+      if (/^J&T\b/i.test(exp)) return "J&T";
+      if (/JNE/i.test(exp)) return "JNE";
+      if (/SICEPAT/i.test(exp)) return "SICEPAT";
+      if (/(GOJEK|GOSEND|GO-SEND)/i.test(exp)) return "GOJEK INSTANT";
+      if (/GRAB/i.test(exp)) return "GRAB INSTANT";
+      if (/LALAMOVE/i.test(exp)) return "LALAMOVE";
+      return exp;
+    }
+
+    // Format kolom RESI seragam (dipakai di processMatrix & Tambah Inputan CSV/Excel)
+    function formatResiByEkspedisi(ekspedisiVal, rawResi, noPesananVal) {
+      if (isAnterajaInstantOrSameday(ekspedisiVal) && noPesananVal && rawResi && noPesananVal !== rawResi) {
+        return `${noPesananVal} / ${rawResi}`;
+      }
+      if (isInstantOrSameday(ekspedisiVal) && noPesananVal) {
+        return noPesananVal;
+      }
+      return rawResi || noPesananVal;
     }
 
     function splitResiTokens(raw) {
@@ -1142,13 +1178,7 @@
             audit.afterRows.push(itemObj);
           });
 
-          // Khusus Anteraja Instant/Sameday: gabung NO.PESANAN / RESI dalam 1 kolom
-          let resiUntukInputan = resiKey;
-          if (isAnterajaInstantOrSameday(ekspedisiVal) && noPesananVal && resiKey && noPesananVal !== resiKey) {
-            resiUntukInputan = `${noPesananVal} / ${resiKey}`;
-          } else if (isInstantOrSameday(ekspedisiVal) && noPesananVal) {
-            resiUntukInputan = noPesananVal;
-          }
+          const resiUntukInputan = formatResiByEkspedisi(ekspedisiVal, resiKey, noPesananVal);
 
           inputanRows.push({
             resi: resiUntukInputan,
@@ -1183,6 +1213,118 @@
         resultCard.scrollIntoView({ behavior: "smooth", block: "start" });
       } catch (err) {
         showStatus("Terjadi error saat memproses data: " + err.message, true);
+      }
+    }
+
+    // Tambah Inputan dari file CSV/Excel (mis. kloter 2 shopee.csv) dengan normalisasi & skip duplikat
+    function appendExtraInputanFromMatrix(matrix) {
+      if (!matrix || matrix.length < 2) {
+        showStatus("File kosong atau tidak memiliki data.", true, "ccStatus");
+        return;
+      }
+
+      const headers = matrix[0].map(h => toUpperClean(h));
+      const dataRows = matrix.slice(1).filter(r => r.some(c => String(c ?? "").trim() !== ""));
+
+      const idxPesanan = findColIndex(headers, ["NOMOR PESANAN", "NO PESANAN", "NO.PESANAN", "ORDER ID"], -1);
+      const idxExp     = findColIndex(headers, ["NAMA JASA KIRIM", "EKSPEDISI", "KURIR"], -1);
+      const idxResi    = findColIndex(headers, ["NOMOR RESI", "NO RESI", "RESI", "AWB"], -1);
+      const idxSku     = findColIndex(headers, ["SKU", "PRODUK", "KODE PRODUK"], -1);
+      const idxJml     = findColIndex(headers, ["JUMLAH", "JML", "QTY"], -1);
+
+      if (idxResi === -1 && idxPesanan === -1) {
+        showStatus("Kolom Nomor Resi / Nomor Pesanan tidak ditemukan di file.", true, "ccStatus");
+        return;
+      }
+
+      // Kumpulkan semua token resi & no.pesanan yang SUDAH ADA di Hasil Inputan
+      const existingTokens = new Set();
+      inputanRows.forEach(r => {
+        splitResiTokens(r.resi).forEach(t => existingTokens.add(t));
+        splitResiTokens(r.rawResi).forEach(t => existingTokens.add(t));
+        splitResiTokens(r.noPesanan).forEach(t => existingTokens.add(t));
+      });
+
+      // Kelompokkan baris per pesanan/resi
+      const grouped = new Map();
+      dataRows.forEach(r => {
+        const rawResi = idxResi !== -1 ? toUpperClean(r[idxResi]) : "";
+        const noPesanan = idxPesanan !== -1 ? toUpperClean(r[idxPesanan]) : "";
+        const groupKey = rawResi || noPesanan;
+        if (!groupKey) return;
+
+        const exp = idxExp !== -1 ? normalizeEkspedisiName(r[idxExp]) : "TANPA EKSPEDISI";
+        const sku = idxSku !== -1 ? toUpperClean(r[idxSku]) : "";
+        const qty = idxJml !== -1 ? parseQty(r[idxJml]) : 1;
+
+        if (!grouped.has(groupKey)) {
+          grouped.set(groupKey, {
+            rawResi: rawResi || noPesanan,
+            noPesanan,
+            ekspedisi: exp,
+            skuMap: new Map()
+          });
+        }
+        const entry = grouped.get(groupKey);
+        if (!entry.noPesanan && noPesanan) entry.noPesanan = noPesanan;
+        if (entry.ekspedisi === "TANPA EKSPEDISI" && exp !== "TANPA EKSPEDISI") entry.ekspedisi = exp;
+
+        if (sku) {
+          entry.skuMap.set(sku, (entry.skuMap.get(sku) || 0) + qty);
+        }
+      });
+
+      let addedCount = 0;
+      let skippedDupCount = 0;
+
+      for (const [, entry] of grouped.entries()) {
+        const resiDisplay = formatResiByEkspedisi(entry.ekspedisi, entry.rawResi, entry.noPesanan);
+        const tokensToCheck = Array.from(new Set([
+          ...splitResiTokens(resiDisplay),
+          entry.rawResi,
+          entry.noPesanan
+        ].filter(Boolean)));
+
+        if (tokensToCheck.some(t => existingTokens.has(t))) {
+          skippedDupCount++;
+          continue;
+        }
+
+        const skuParts = [];
+        for (const [k, v] of entry.skuMap.entries()) {
+          skuParts.push(`${k}${v}`);
+          pivotEntries.push({
+            resi: entry.rawResi,
+            produk: k,
+            jml: v,
+            ekspedisi: entry.ekspedisi
+          });
+        }
+
+        inputanRows.push({
+          resi: resiDisplay,
+          rawResi: entry.rawResi,
+          noPesanan: entry.noPesanan,
+          sku: skuParts.join("").toUpperCase(),
+          ekspedisi: entry.ekspedisi
+        });
+
+        tokensToCheck.forEach(t => existingTokens.add(t));
+        addedCount++;
+      }
+
+      totalAwbCount = inputanRows.length;
+      populateEkspedisiFilter();
+      computePivot(document.getElementById("pivotExpFilter").value || "ALL");
+
+      showStatus(
+        `Selesai! +${addedCount} resi baru ditambahkan ke Hasil Inputan (${skippedDupCount} duplikat dilewati).`,
+        false,
+        "ccStatus"
+      );
+
+      if (ccScanRows.length) {
+        renderCrosscheck();
       }
     }
 
@@ -2136,7 +2278,7 @@
     });
     document.getElementById("btnWaSendOpen").addEventListener("click", () => {
       const text = document.getElementById("waPreviewText").value;
-      window.open(`[https://wa.me/?text=$](https://wa.me/?text=$){encodeURIComponent(text)}`, "_blank");
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
     });
     document.getElementById("btnWaCopyProdukExcel").addEventListener("click", copyGlobalProductTotalsToExcel);
 
@@ -2154,6 +2296,39 @@
     document.getElementById("btnClosePivot").addEventListener("click", () => document.getElementById("pivotModal").classList.remove("open"));
     document.getElementById("btnCloseCrosscheck").addEventListener("click", () => document.getElementById("crosscheckModal").classList.remove("open"));
     document.getElementById("btnCloseWaModal").addEventListener("click", () => document.getElementById("waReportModal").classList.remove("open"));
+
+    // Event Listener: + Tambah Inputan (CSV/Excel) di Crosscheck
+    document.getElementById("ccAddInputanFile").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const ext = file.name.split(".").pop().toLowerCase();
+
+      if (ext === "xlsx" || ext === "xls") {
+        if (typeof XLSX === "undefined") {
+          showStatus("Library Excel belum termuat.", true, "ccStatus");
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = ev => {
+          try {
+            const wb = XLSX.read(new Uint8Array(ev.target.result), { type: "array" });
+            const matrix = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: "" });
+            appendExtraInputanFromMatrix(matrix);
+          } catch (err) {
+            showStatus("Gagal membaca file Excel: " + err.message, true, "ccStatus");
+          }
+        };
+        reader.readAsArrayBuffer(file);
+      } else {
+        const reader = new FileReader();
+        reader.onload = ev => {
+          const matrix = parseDelimited(ev.target.result);
+          appendExtraInputanFromMatrix(matrix);
+        };
+        reader.readAsText(file);
+      }
+      e.target.value = "";
+    });
 
     // Crosscheck Buttons
     document.getElementById("btnCcCompare").addEventListener("click", () => {
