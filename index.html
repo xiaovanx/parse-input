@@ -73,7 +73,7 @@
     button.danger { background: var(--danger); }
     button.sm { padding: 4px 8px; font-size: 0.74rem; border-radius: 6px; }
     input[type="file"] { display: none; }
-    label.check { font-size: 0.85rem; color: var(--text); display: inline-flex; align-items: center; gap: 6px; }
+    label.check { font-size: 0.85rem; color: var(--text); display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
     select.filter-select {
       padding: 8px 10px;
       border: 1px solid var(--border);
@@ -347,7 +347,23 @@
   <div class="container">
     <div class="card">
       <h1>Pengolah Data Resi & SKU</h1>
-      <p class="sub">Upload file <b>Excel (.xlsx / .xls)</b>, <b>CSV/TSV</b>, atau copy-paste langsung dari Google Sheets (header A–AB).</p>
+      <p class="sub">Upload file <b>Excel (.xlsx / .xls)</b>, <b>CSV/TSV</b>, atau copy-paste langsung dari Google Sheets (format standar <b>A–AB</b> atau format ringkas <b>11 kolom: NAMA, ALAMAT, PRODUK, JML, FREE, EKSPEDISI, RESI, NO.PESANAN, CS, GUDANG, DASHBOARD</b>).</p>
+
+      <div class="mode-box">
+        <span style="font-weight:700; color:#334155;">Format Paste/Input:</span>
+        <label class="radio-opt">
+          <input type="radio" name="inputFormat" value="auto" checked />
+          Otomatis Deteksi
+        </label>
+        <label class="radio-opt">
+          <input type="radio" name="inputFormat" value="standard28" />
+          Standar (A–AB)
+        </label>
+        <label class="radio-opt">
+          <input type="radio" name="inputFormat" value="sheet11" />
+          Spreadsheet 11 Kolom
+        </label>
+      </div>
 
       <textarea id="inputData" placeholder="Paste data dari Google Sheets di sini (format Tab / TSV), atau klik tombol Upload Excel/CSV..."></textarea>
 
@@ -355,10 +371,14 @@
         <button id="btnProcess" type="button">Proses Data</button>
         <label class="file-label" for="fileInput">Upload Excel / CSV</label>
         <input type="file" id="fileInput" accept=".xlsx,.xls,.csv,.tsv,.txt" />
-        <button id="btnSample" type="button" class="secondary">Isi Contoh Data</button>
+        <button id="btnSample" type="button" class="secondary">Isi Contoh 28 Kolom</button>
+        <button id="btnSample11" type="button" class="secondary">Isi Contoh 11 Kolom (DPK/SHOPEE)</button>
         <button id="btnClear" type="button" class="secondary">Bersihkan</button>
         <label class="check">
           <input type="checkbox" id="chkHeader" checked /> Baris pertama adalah Header
+        </label>
+        <label class="check" style="background:#eff6ff; padding:4px 8px; border-radius:6px; border:1px solid #bfdbfe;">
+          <input type="checkbox" id="chkFilterDpk" checked /> <b>Hanya proses Gudang DPK (lewati SHOPEE)</b>
         </label>
       </div>
       <div id="statusMsg" class="status-msg"></div>
@@ -372,11 +392,15 @@
       <div class="stats">
         <div class="stat">
           <div class="num" id="statIn">0</div>
-          <div class="lbl">Baris Awal</div>
+          <div class="lbl">Baris Diproses</div>
         </div>
         <div class="stat">
           <div class="num" id="statOut">0</div>
           <div class="lbl">Baris Akhir</div>
+        </div>
+        <div class="stat">
+          <div class="num" id="statSkipped" style="color:#6b7280;">0</div>
+          <div class="lbl">Dilewati (Non-DPK)</div>
         </div>
         <div class="stat clickable warn" id="cardMerged" title="Klik untuk melihat daftar resi duplikat">
           <div class="num" id="statMerged">0</div>
@@ -576,6 +600,17 @@
 
     const PRESET_EXPS = ["KIRIMAN KEMARIN", "TITIPAN"];
 
+    const DEFAULT_HEADERS = [
+      "NO","BRAND","DIVISI","NAMA","ALAMAT","KEC","KODE POS","KODE KEC","NOHP",
+      "CS","GUDANG","PRODUK","DASHBOARD","JML","BONUS","HARGA BARANG","ONGKIR",
+      "PENANGANAN","TOTAL HB","EKSPEDISI","BANK","KET","TRANSFER","COD",
+      "RESI","NO PESANAN","FIX ONGKIR","PROMO"
+    ];
+
+    const SPREADSHEET_11_HEADERS = [
+      "NAMA","ALAMAT","PRODUK","JML","FREE","EKSPEDISI","RESI","NO.PESANAN","CS","GUDANG","DASHBOARD"
+    ];
+
     function getSkuRank(sku) {
       const key = String(sku ?? "").trim().toUpperCase();
       return Object.prototype.hasOwnProperty.call(SKU_PRIORITY, key) ? SKU_PRIORITY[key] : Infinity;
@@ -618,28 +653,21 @@
       return style ? JSON.parse(JSON.stringify(style)) : {};
     }
 
-    const DEFAULT_HEADERS = [
-      "NO","BRAND","DIVISI","NAMA","ALAMAT","KEC","KODE POS","KODE KEC","NOHP",
-      "CS","GUDANG","PRODUK","DASHBOARD","JML","BONUS","HARGA BARANG","ONGKIR",
-      "PENANGANAN","TOTAL HB","EKSPEDISI","BANK","KET","TRANSFER","COD",
-      "RESI","NO PESANAN","FIX ONGKIR","PROMO"
-    ];
-
     let processedRows = [];
     let inputanRows = [];
     let pivotEntries = [];
     let pivotRows = [];
     let totalAwbCount = 0;
     let activeHeaders = [...DEFAULT_HEADERS];
-    let colIndices = { no: 0, nama: 3, produk: 11, jml: 13, ekspedisi: 19, resi: 24, noPesanan: 25 };
+    let colIndices = { no: 0, nama: 3, produk: 11, jml: 13, ekspedisi: 19, resi: 24, noPesanan: 25, gudang: 10 };
     let auditMap = new Map();
     let uploadedXlsxBuffer = null;
     let uploadedFileName = "";
 
     // State Crosscheck
-    let ccScanRows = [];         // [{ resi, sku, ekspedisi }]
+    let ccScanRows = [];
     let ccDetailFilter = "ISSUE";
-    let ccFocusedSku = null;     // null atau string SKU
+    let ccFocusedSku = null;
 
     function updateOriginalModeBadge() {
       const badge = document.getElementById("originalModeBadge");
@@ -685,9 +713,10 @@
     }
 
     function findColIndex(headers, candidates, fallbackIdx) {
-      const norm = headers.map(h => toUpperClean(h));
+      const norm = headers.map(h => toUpperClean(h).replace(/\./g, " ").replace(/\s+/g, " ").trim());
       for (const c of candidates) {
-        const idx = norm.indexOf(c);
+        const target = toUpperClean(c).replace(/\./g, " ").replace(/\s+/g, " ").trim();
+        const idx = norm.indexOf(target);
         if (idx !== -1) return idx;
       }
       return fallbackIdx;
@@ -699,13 +728,11 @@
       return Number.isFinite(num) ? num : 1;
     }
 
-    // Pecah string SKU gabungan seperti "XYZT1XYZN2" atau "HL102XYZO1" -> Map { XYZT: 1, XYZN: 2 }
     function parseSkuString(rawSku) {
       const str = toUpperClean(rawSku).replace(/\s+/g, "");
       const map = new Map();
       if (!str) return map;
 
-      // Cek kecocokan dengan SKU yang dikenal dulu (longest match)
       const knownSkus = Object.keys(SKU_PRIORITY).sort((a, b) => b.length - a.length);
       let pos = 0;
       let matchedAny = false;
@@ -724,7 +751,6 @@
           }
         }
         if (!found) {
-          // Fallback regex umum: huruf + angka
           const m = str.slice(pos).match(/^([A-Z]+)(\d*)/);
           if (m && m[1]) {
             const qty = m[2] ? parseFloat(m[2]) : 1;
@@ -748,47 +774,55 @@
       return true;
     }
 
-    function formatCanonicalSku(map) {
-      return Array.from(map.entries())
-        .sort((a, b) => {
-          const rA = getSkuRank(a[0]);
-          const rB = getSkuRank(b[0]);
-          if (rA !== rB) return rA - rB;
-          return a[0].localeCompare(b[0]);
-        })
-        .map(([k, v]) => `${k}${v}`)
-        .join("");
-    }
-
     function processMatrix(rows) {
       try {
         if (!rows || !rows.length) {
-          showStatus("Data masih kosong. Silakan paste data, upload Excel/CSV, atau klik 'Isi Contoh Data'.", true);
+          showStatus("Data masih kosong. Silakan paste data, upload Excel/CSV, atau klik contoh data.", true);
           return;
         }
+
         const hasHeader = document.getElementById("chkHeader").checked;
+        const inputFormat = document.querySelector('input[name="inputFormat"]:checked')?.value || "auto";
+        const filterDpkOnly = document.getElementById("chkFilterDpk").checked;
+
         let dataRows = rows;
+        let isSheet11 = (inputFormat === "sheet11");
+
         if (hasHeader) {
           activeHeaders = rows[0].map(h => toUpperClean(h));
           dataRows = rows.slice(1);
+          if (inputFormat === "auto") {
+            const normFirst = activeHeaders.map(h => h.replace(/\./g, " ").trim());
+            if (normFirst.includes("FREE") && normFirst.includes("GUDANG") && activeHeaders.length <= 13) {
+              isSheet11 = true;
+            }
+          }
         } else {
-          activeHeaders = [...DEFAULT_HEADERS];
+          if (inputFormat === "auto" && rows[0].length >= 10 && rows[0].length <= 13) {
+            isSheet11 = true;
+          }
+          activeHeaders = isSheet11 ? [...SPREADSHEET_11_HEADERS] : [...DEFAULT_HEADERS];
         }
+
         dataRows = dataRows.filter(r => r.some(cell => String(cell ?? "").trim() !== ""));
         if (!dataRows.length) {
           showStatus("Hanya ada baris header, tidak ada data untuk diproses.", true);
           return;
         }
 
-        const colCount = activeHeaders.length;
-        const idxNo = findColIndex(activeHeaders, ["NO"], 0);
-        const idxNama = findColIndex(activeHeaders, ["NAMA"], 3);
-        const idxProduk = findColIndex(activeHeaders, ["PRODUK", "SKU", "KODE PRODUK"], 11);
-        const idxJml = findColIndex(activeHeaders, ["JML", "QTY", "JUMLAH"], 13);
-        const idxEkspedisi = findColIndex(activeHeaders, ["EKSPEDISI", "KURIR"], 19);
-        const idxResi = findColIndex(activeHeaders, ["RESI", "NO RESI"], 24);
-        const idxNoPesanan = findColIndex(activeHeaders, ["NO PESANAN", "ORDER ID"], 25);
-        colIndices = { no: idxNo, nama: idxNama, produk: idxProduk, jml: idxJml, ekspedisi: idxEkspedisi, resi: idxResi, noPesanan: idxNoPesanan };
+        const colCount = Math.max(activeHeaders.length, ...dataRows.map(r => r.length));
+        while (activeHeaders.length < colCount) activeHeaders.push(`KOLOM ${activeHeaders.length + 1}`);
+
+        const idxNo = findColIndex(activeHeaders, ["NO"], isSheet11 ? -1 : 0);
+        const idxNama = findColIndex(activeHeaders, ["NAMA"], isSheet11 ? 0 : 3);
+        const idxProduk = findColIndex(activeHeaders, ["PRODUK", "SKU", "KODE PRODUK"], isSheet11 ? 2 : 11);
+        const idxJml = findColIndex(activeHeaders, ["JML", "QTY", "JUMLAH"], isSheet11 ? 3 : 13);
+        const idxEkspedisi = findColIndex(activeHeaders, ["EKSPEDISI", "KURIR"], isSheet11 ? 5 : 19);
+        const idxResi = findColIndex(activeHeaders, ["RESI", "NO RESI"], isSheet11 ? 6 : 24);
+        const idxNoPesanan = findColIndex(activeHeaders, ["NO PESANAN", "NO.PESANAN", "ORDER ID"], isSheet11 ? 7 : 25);
+        const idxGudang = findColIndex(activeHeaders, ["GUDANG", "WAREHOUSE", "WH"], isSheet11 ? 9 : 10);
+
+        colIndices = { no: idxNo, nama: idxNama, produk: idxProduk, jml: idxJml, ekspedisi: idxEkspedisi, resi: idxResi, noPesanan: idxNoPesanan, gudang: idxGudang };
 
         const padded = dataRows.map(r => {
           const copy = r.map(v => v == null ? "" : String(v));
@@ -796,12 +830,61 @@
           return copy;
         });
 
+        // Filter Gudang DPK (jika diaktifkan dan kolom GUDANG tersedia)
+        let filteredRows = padded;
+        let skippedCount = 0;
+        let lastParentIsDpk = true;
+
+        if (filterDpkOnly && idxGudang !== -1) {
+          filteredRows = [];
+          padded.forEach(row => {
+            const gudangVal = toUpperClean(row[idxGudang]);
+            const resiVal = toUpperClean(row[idxResi]);
+            const produkVal = toUpperClean(row[idxProduk]);
+
+            // Jika baris memiliki nilai GUDANG eksplisit
+            if (gudangVal) {
+              const isShopee = gudangVal.includes("SHOPEE");
+              const isDpk = gudangVal.includes("DPK") && !isShopee;
+              if (resiVal) lastParentIsDpk = isDpk;
+              if (isDpk) {
+                filteredRows.push(row);
+              } else {
+                skippedCount++;
+              }
+            } else if (!resiVal && produkVal) {
+              // Baris lanjutan multi-SKU tanpa resi & tanpa gudang mengikuti baris induknya
+              if (lastParentIsDpk) filteredRows.push(row);
+              else skippedCount++;
+            } else {
+              // Tidak ada isi gudang -> lewati jika filter ketat DPK aktif
+              skippedCount++;
+            }
+          });
+        }
+
+        if (!filteredRows.length) {
+          processedRows = [];
+          inputanRows = [];
+          pivotEntries = [];
+          auditMap = new Map();
+          document.getElementById("statIn").textContent = "0";
+          document.getElementById("statOut").textContent = "0";
+          document.getElementById("statSkipped").textContent = skippedCount;
+          document.getElementById("statMerged").textContent = "0";
+          document.getElementById("statMulti").textContent = "0";
+          document.getElementById("resultCard").style.display = "block";
+          renderTable(idxJml);
+          showStatus(`Tidak ada data gudang DPK yang bisa diproses (${skippedCount} baris dilewati karena gudang SHOPEE / non-DPK).`, true);
+          return;
+        }
+
         const resiMap = new Map();
         const orphanRows = [];
         auditMap = new Map();
         let lastResiKey = "";
 
-        padded.forEach((row, originalIdx) => {
+        filteredRows.forEach((row, originalIdx) => {
           let resiRaw = toUpperClean(row[idxResi]);
           let resiKey = resiRaw;
           if (!resiKey && toUpperClean(row[idxProduk]) && lastResiKey) {
@@ -879,12 +962,12 @@
               audit.mergedCount += diff;
             }
             if (i === 0) {
-              out[idxNo] = String(currentNo++);
+              if (idxNo !== -1) out[idxNo] = String(currentNo++);
               out[idxResi] = resiKey;
             } else {
-              out[idxNo] = "";
+              if (idxNo !== -1) out[idxNo] = "";
               out[idxResi] = "";
-              out[idxNoPesanan] = "";
+              if (idxNoPesanan !== -1) out[idxNoPesanan] = "";
             }
             const skuName = out[idxProduk];
             if (skuName) {
@@ -918,15 +1001,18 @@
         computePivot("ALL");
         updateOriginalModeBadge();
 
-        document.getElementById("statIn").textContent = dataRows.length;
+        document.getElementById("statIn").textContent = filteredRows.length;
         document.getElementById("statOut").textContent = processedRows.length;
+        document.getElementById("statSkipped").textContent = skippedCount;
         document.getElementById("statMerged").textContent = mergedCountTotal;
         document.getElementById("statMulti").textContent = multiSkuCount;
 
         renderTable(idxJml);
         const resultCard = document.getElementById("resultCard");
         resultCard.style.display = "block";
-        showStatus(`Selesai! ${dataRows.length} baris diproses menjadi ${processedRows.length} baris (${totalAwbCount} AWB unik).`, false);
+        const skipText = skippedCount > 0 ? ` (${skippedCount} baris dilewati karena gudang bukan DPK / SHOPEE)` : "";
+        const fmtText = isSheet11 ? " [Format 11 Kolom]" : "";
+        showStatus(`Selesai${fmtText}! ${filteredRows.length} baris diproses menjadi ${processedRows.length} baris (${totalAwbCount} AWB unik)${skipText}.`, false);
         resultCard.scrollIntoView({ behavior: "smooth", block: "start" });
       } catch (err) {
         showStatus("Terjadi error saat memproses data: " + err.message, true);
@@ -1000,12 +1086,16 @@
     function renderTable(idxJml) {
       const table = document.getElementById("resultTable");
       let html = "<thead><tr>" + activeHeaders.map(h => `<th>${escapeHtml(h)}</th>`).join("") + "</tr></thead><tbody>";
-      for (const item of processedRows) {
-        const trClass = [item.isChild ? "child-row" : "", item.isMerged ? "merged-row" : ""].filter(Boolean).join(" ");
-        html += `<tr class="${trClass}">` + item.cells.map((c, idx) => {
-          const cls = idx === idxJml ? ' class="qty-cell"' : "";
-          return `<td${cls}>${escapeHtml(c)}</td>`;
-        }).join("") + "</tr>";
+      if (!processedRows.length) {
+        html += `<tr><td colspan="${activeHeaders.length}" class="empty-info">Tidak ada data hasil.</td></tr>`;
+      } else {
+        for (const item of processedRows) {
+          const trClass = [item.isChild ? "child-row" : "", item.isMerged ? "merged-row" : ""].filter(Boolean).join(" ");
+          html += `<tr class="${trClass}">` + item.cells.map((c, idx) => {
+            const cls = idx === idxJml ? ' class="qty-cell"' : "";
+            return `<td${cls}>${escapeHtml(c)}</td>`;
+          }).join("") + "</tr>";
+        }
       }
       html += "</tbody>";
       table.innerHTML = html;
@@ -1133,13 +1223,11 @@
       populateCcExpFilter();
       const selectedExp = document.getElementById("ccExpFilter").value || "ALL";
 
-      // Index resi maps
       const inputMap = new Map();
       inputanRows.forEach((r, idx) => inputMap.set(r.resi, { ...r, idx, skuMap: parseSkuString(r.sku) }));
       const scanMap = new Map();
       ccScanRows.forEach((r, idx) => scanMap.set(r.resi, { ...r, idx, skuMap: parseSkuString(r.sku) }));
 
-      // Hitung agregat Pivot Perbandingan berdasarkan filter ekspedisi
       const filteredIn = selectedExp === "ALL" ? inputanRows : inputanRows.filter(r => toUpperClean(r.ekspedisi) === selectedExp);
       const filteredSc = selectedExp === "ALL" ? ccScanRows : ccScanRows.filter(r => toUpperClean(r.ekspedisi) === selectedExp);
 
@@ -1163,7 +1251,6 @@
         return a.localeCompare(b);
       });
 
-      // Signature tebakan otomatis selisih
       const plusParts = [];
       const minusParts = [];
       allSkus.forEach(k => {
@@ -1185,7 +1272,6 @@
         suggestEl.style.display = "block";
       }
 
-      // Render tabel pivot atas
       const formatDiffBtn = (diff, kind, sku) => {
         if (diff === 0) return `<span class="cc-diff-btn ok">✅</span>`;
         const cls = diff > 0 ? "plus" : "minus";
@@ -1236,7 +1322,6 @@
 
       const matchesExp = (r) => selectedExp === "ALL" || toUpperClean(r.ekspedisi) === selectedExp;
 
-      // Evaluasi status tiap resi Inputan
       const leftRows = inputanRows.map((r, idx) => {
         const sc = scanMap.get(r.resi);
         const inMap = parseSkuString(r.sku);
@@ -1266,7 +1351,6 @@
         return r.status === ccDetailFilter;
       });
 
-      // Evaluasi status tiap resi Scan
       const rightRows = ccScanRows.map((r, idx) => {
         const inp = inputMap.get(r.resi);
         const scMap = parseSkuString(r.sku);
@@ -1299,7 +1383,6 @@
       document.getElementById("ccLeftCount").textContent = `${leftRows.length} resi`;
       document.getElementById("ccRightCount").textContent = `${rightRows.length} resi`;
 
-      // Render Kiri (Inputan)
       let lHtml = "<thead><tr><th>RESI</th><th>SKU</th><th>EKSPEDISI (EDIT)</th><th>STATUS</th></tr></thead><tbody>";
       if (!leftRows.length) {
         lHtml += '<tr><td colspan="4" class="empty-info">Tidak ada data sesuai filter.</td></tr>';
@@ -1309,10 +1392,8 @@
         });
       }
       lHtml += "</tbody>";
-      const leftTbl = document.getElementById("ccLeftTable");
-      leftTbl.innerHTML = lHtml;
+      document.getElementById("ccLeftTable").innerHTML = lHtml;
 
-      // Render Kanan (Scan)
       let rHtml = "<thead><tr><th>RESI</th><th>SKU</th><th>EKSPEDISI (EDIT)</th><th>STATUS / AKSI</th></tr></thead><tbody>";
       if (!rightRows.length) {
         rHtml += '<tr><td colspan="4" class="empty-info">Tidak ada data sesuai filter.</td></tr>';
@@ -1328,7 +1409,6 @@
       const rightTbl = document.getElementById("ccRightTable");
       rightTbl.innerHTML = rHtml;
 
-      // Handler edit ekspedisi inline
       document.querySelectorAll(".inline-exp-select").forEach(sel => {
         sel.addEventListener("change", () => {
           let val = sel.value;
@@ -1350,7 +1430,6 @@
         });
       });
 
-      // Handler tombol cepat "Samakan"
       rightTbl.querySelectorAll("button[data-fix-idx]").forEach(btn => {
         btn.addEventListener("click", () => {
           const idx = parseInt(btn.dataset.fixIdx, 10);
@@ -1425,10 +1504,14 @@
       const diffEl = document.getElementById("diffContainer");
       if (!audit) return;
       const cols = [
-        { label: "NO", idx: colIndices.no }, { label: "NAMA", idx: colIndices.nama },
-        { label: "PRODUK", idx: colIndices.produk }, { label: "JML", idx: colIndices.jml },
-        { label: "EKSPEDISI", idx: colIndices.ekspedisi }, { label: "RESI", idx: colIndices.resi },
-        { label: "NO PESANAN", idx: colIndices.noPesanan }
+        ...(colIndices.no !== -1 ? [{ label: "NO", idx: colIndices.no }] : []),
+        { label: "NAMA", idx: colIndices.nama },
+        { label: "PRODUK", idx: colIndices.produk },
+        { label: "JML", idx: colIndices.jml },
+        { label: "EKSPEDISI", idx: colIndices.ekspedisi },
+        { label: "RESI", idx: colIndices.resi },
+        { label: "NO PESANAN", idx: colIndices.noPesanan },
+        ...(colIndices.gudang !== -1 ? [{ label: "GUDANG", idx: colIndices.gudang }] : [])
       ];
       const beforeHtml = audit.beforeRows.map(b => `<tr><td>Baris ${b.origRowNum}</td>${cols.map(c => `<td>${escapeHtml(b.cells[c.idx] || "-")}</td>`).join("")}</tr>`).join("");
       const afterHtml = audit.afterRows.map(a => `<tr class="${[a.isChild ? "child-row" : "", a.isMerged ? "merged-row" : ""].filter(Boolean).join(" ")}"><td>${a.isChild ? "ANAK" : "INDUK"}</td>${cols.map(c => `<td${c.idx === colIndices.jml ? ' class="qty-cell"' : ""}>${escapeHtml(a.cells[c.idx] || "")}</td>`).join("")}</tr>`).join("");
@@ -1548,7 +1631,7 @@
             const rawVal = item.cells[c - 1];
             const colIdx0 = c - 1;
             if (colIdx0 === colIndices.resi || colIdx0 === colIndices.noPesanan) cell.value = rawVal === "" ? null : String(rawVal);
-            else if (colIdx0 === colIndices.jml || colIdx0 === colIndices.no) {
+            else if (colIdx0 === colIndices.jml || (colIndices.no !== -1 && colIdx0 === colIndices.no)) {
               const num = parseFloat(String(rawVal).replace(",", "."));
               cell.value = (rawVal === "" || !Number.isFinite(num)) ? (rawVal === "" ? null : String(rawVal)) : num;
             } else cell.value = rawVal === "" ? null : rawVal;
@@ -1699,12 +1782,11 @@
         "RESI\tSKU\tEKSPEDISI",
         "GTL1000000001\tXYZN1\tGTL",
         "JNT1000000002\tXYZN2\tJNT",
-        "GTL1000000003\tXYZT4\tJNT", // sengaja salah ekspedisi: GTL -> JNT
-        "GTL1000000004\tXYZO1XYZT1\tGTL", // sengaja dibalik urutan SKU -> tetap KLOP
+        "GTL1000000003\tXYZT4\tJNT",
+        "GTL1000000004\tXYZO1XYZT1\tGTL",
         "ANT1000000005\tXYZN2XYZO2XYZT1\tANTERAJA",
         "GTL1000000006\tXYZN2\tGTL",
-        // JNT1000000007 sengaja tidak discan (Belum Scan)
-        "GTL9999999999\tXYZT1\tGTL" // titipan / belum input
+        "GTL9999999999\tXYZT1\tGTL"
       ].join("\n");
       document.getElementById("ccScanInput").value = sampleScan;
       document.getElementById("btnCcCompare").click();
@@ -1799,6 +1881,7 @@
 
     document.getElementById("btnSample").addEventListener("click", () => {
       uploadedXlsxBuffer = null; uploadedFileName = ""; updateOriginalModeBadge();
+      document.querySelector('input[name="inputFormat"][value="standard28"]').checked = true;
       const makeRow = (no, nama, produk, jml, ekspedisi, resi, pesanan) => {
         const r = new Array(28).fill("");
         r[0] = no; r[1] = "XI YAOPIN ZHI"; r[2] = "TIKTOK PERORANGAN IPIN"; r[3] = nama; r[9] = "TIKTOK"; r[10] = "DPK"; r[11] = produk; r[12] = "TT1"; r[13] = jml; r[19] = ekspedisi; r[24] = resi; r[25] = pesanan;
@@ -1823,6 +1906,24 @@
         makeRow("14", "Gina", "XYZO", "1", "JNT", "JNT1000000007", "587822000000000007")
       ].join("\n");
       document.getElementById("chkHeader").checked = true;
+      document.getElementById("chkFilterDpk").checked = true;
+      processData();
+    });
+
+    document.getElementById("btnSample11").addEventListener("click", () => {
+      uploadedXlsxBuffer = null; uploadedFileName = ""; updateOriginalModeBadge();
+      document.querySelector('input[name="inputFormat"][value="auto"]').checked = true;
+      document.getElementById("inputData").value = [
+        SPREADSHEET_11_HEADERS.join("\t"),
+        "Andi\tDepok\tHL10\t2\t0\tGTL\tGTL200001\t588100000000000001\tCS1\tDPK\tTT1",
+        "Andi\tDepok\tHL10\t1\t0\tGTL\tGTL200001\t588100000000000001\tCS1\tDPK\tTT1",
+        "Budi\tBekasi\tHL50\t1\t0\tJNT\tJNT200001\t588100000000000002\tCS2\tSHOPEE\tSH1",
+        "Citra\tBogor\tHL100\t1\t0\tJNT\tJNT200002\t588100000000000003\tCS1\tDPK\tTT1",
+        "Citra\tBogor\tHL50\t1\t0\tJNT\tJNT200002\t588100000000000003\tCS1\tDPK\tTT1",
+        "Dedi\tJakarta\tHL10\t3\t0\tANTERAJA\tANT200001\t588100000000000004\tCS3\tSHOPEE\tSH1"
+      ].join("\n");
+      document.getElementById("chkHeader").checked = true;
+      document.getElementById("chkFilterDpk").checked = true;
       processData();
     });
   </script>
