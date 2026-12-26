@@ -63,6 +63,7 @@
       color: #fff;
     }
     button:hover, .file-label:hover { background: var(--primary-dark); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
     button.secondary { background: #e5e7eb; color: var(--text); }
     button.secondary:hover { background: #d1d5db; }
     button.success { background: var(--success); }
@@ -299,6 +300,7 @@
       cursor: pointer;
     }
     .cc-pill.active { background: #1e3a5f; color: #fff; border-color: #1e3a5f; }
+    .cc-pill.instant-pill.active { background: #0369a1; border-color: #0369a1; }
     .cc-split {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -323,6 +325,8 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
     }
     .cc-pane-wrap { overflow-x: auto; max-height: 360px; }
     tr.cc-missing-scan { background: #fef2f2; }
@@ -531,6 +535,7 @@
         <button id="btnCcCompare" type="button" class="danger">Bandingkan Sekarang</button>
         <button id="btnCcSample" type="button" class="secondary">Isi Contoh Scan</button>
         <button id="btnCcClearScan" type="button" class="secondary">Bersihkan Scan</button>
+        <button id="btnCcBatchSyncExp" type="button" class="purple" disabled>Samakan Semua Ekspedisi (0)</button>
         <button id="btnCcCopyScan" type="button" class="success">Salin Scan Teredit (Excel)</button>
         <span id="ccStatus" class="status-msg" style="margin:0; flex:1;"></span>
       </div>
@@ -561,7 +566,22 @@
           <button type="button" class="cc-pill" data-filter="BELUM_INPUT">Belum Input / Titipan</button>
           <button type="button" class="cc-pill" data-filter="BEDA_SKU">Beda SKU / QTY</button>
           <button type="button" class="cc-pill" data-filter="BEDA_EXP">Beda Ekspedisi</button>
+          <button type="button" class="cc-pill instant-pill" data-filter="INSTANT_SAMEDAY">Instant / Sameday</button>
           <button type="button" class="cc-pill" data-filter="ALL">Semua</button>
+        </div>
+
+        <!-- BAR GANTI MASSAL KHUSUS INSTANT / SAMEDAY -->
+        <div class="filter-bar" id="ccInstantBatchBar" style="background:#f0f9ff; border-color:#bae6fd; margin-bottom:10px;">
+          <label for="ccInstantTargetName" style="color:#0369a1;">Ganti Massal Instant / Sameday:</label>
+          <select id="ccInstantScope" class="filter-select" style="min-width:135px; padding:6px 8px;">
+            <option value="BOTH">Input & Scan</option>
+            <option value="INPUT">Inputan Saja</option>
+            <option value="SCAN">Scan Saja</option>
+          </select>
+          <input type="text" id="ccInstantTargetName" placeholder="Nama baru (mis: INSTAN)" value="INSTAN"
+            style="padding:6px 10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.85rem; font-weight:600; width:170px; text-transform:uppercase;" />
+          <button type="button" id="btnCcBatchInstant" class="purple sm" style="padding:7px 12px;">Ganti Semua</button>
+          <span id="ccInstantCountInfo" style="font-size:0.78rem; color:#0369a1; font-weight:600;"></span>
         </div>
 
         <div class="cc-split">
@@ -598,7 +618,7 @@
       SGO: 29, SKL: 30, YGK: 31, BBLS: 32
     };
 
-    const PRESET_EXPS = ["KIRIMAN KEMARIN", "TITIPAN"];
+    const PRESET_EXPS = ["KIRIMAN KEMARIN", "TITIPAN", "INSTAN", "SAMEDAY"];
 
     const DEFAULT_HEADERS = [
       "NO","BRAND","DIVISI","NAMA","ALAMAT","KEC","KODE POS","KODE KEC","NOHP",
@@ -623,7 +643,7 @@
     function isInstantOrSameday(ekspedisi) {
       const exp = toUpperClean(ekspedisi);
       if (!exp) return false;
-      return /\b(INSTAN|INSTANT|SAMEDAY|SAME\s*DAY|GOJEK|GOSEND|GO-SEND|GRAB|GRABEXPRESS|GRAB\s*EXPRESS|LALAMOVE)\b/.test(exp);
+      return /(INSTAN|INSTANT|SAMEDAY|SAME\s*DAY|GOJEK|GOSEND|GO-SEND|GRAB|LALAMOVE|ANTERAJASAMEDAY)/i.test(exp);
     }
 
     function sanitizeSheetName(name, usedNames) {
@@ -830,7 +850,6 @@
           return copy;
         });
 
-        // Filter Gudang DPK (jika diaktifkan dan kolom GUDANG tersedia)
         let filteredRows = padded;
         let skippedCount = 0;
         let lastParentIsDpk = true;
@@ -842,7 +861,6 @@
             const resiVal = toUpperClean(row[idxResi]);
             const produkVal = toUpperClean(row[idxProduk]);
 
-            // Jika baris memiliki nilai GUDANG eksplisit
             if (gudangVal) {
               const isShopee = gudangVal.includes("SHOPEE");
               const isDpk = gudangVal.includes("DPK") && !isShopee;
@@ -853,11 +871,9 @@
                 skippedCount++;
               }
             } else if (!resiVal && produkVal) {
-              // Baris lanjutan multi-SKU tanpa resi & tanpa gudang mengikuti baris induknya
               if (lastParentIsDpk) filteredRows.push(row);
               else skippedCount++;
             } else {
-              // Tidak ada isi gudang -> lewati jika filter ketat DPK aktif
               skippedCount++;
             }
           });
@@ -1218,9 +1234,42 @@
         `<option value="__ADD__">+ Tambah...</option></select>`;
     }
 
+    function countExpMismatches() {
+      const inputExpMap = new Map();
+      inputanRows.forEach(r => inputExpMap.set(r.resi, toUpperClean(r.ekspedisi) || "TANPA EKSPEDISI"));
+      let count = 0;
+      ccScanRows.forEach(r => {
+        if (inputExpMap.has(r.resi)) {
+          const targetExp = inputExpMap.get(r.resi);
+          if (toUpperClean(r.ekspedisi) !== targetExp) count++;
+        }
+      });
+      return count;
+    }
+
+    function updateBatchSyncBtn() {
+      const btn = document.getElementById("btnCcBatchSyncExp");
+      if (!btn) return;
+      const diffCount = ccScanRows.length ? countExpMismatches() : 0;
+      btn.textContent = `Samakan Semua Ekspedisi (${diffCount})`;
+      btn.disabled = diffCount === 0;
+    }
+
+    function updateInstantBatchInfo() {
+      const info = document.getElementById("ccInstantCountInfo");
+      const btn = document.getElementById("btnCcBatchInstant");
+      if (!info || !btn) return;
+      const inCount = inputanRows.filter(r => isInstantOrSameday(r.ekspedisi)).length;
+      const scCount = ccScanRows.filter(r => isInstantOrSameday(r.ekspedisi)).length;
+      info.textContent = `Terdeteksi: ${inCount} Input • ${scCount} Scan`;
+      btn.disabled = (inCount + scCount) === 0;
+    }
+
     function renderCrosscheck() {
       document.getElementById("ccResultsArea").style.display = "block";
       populateCcExpFilter();
+      updateBatchSyncBtn();
+      updateInstantBatchInfo();
       const selectedExp = document.getElementById("ccExpFilter").value || "ALL";
 
       const inputMap = new Map();
@@ -1345,6 +1394,7 @@
       }).filter(r => {
         if (!matchesExp(r) && !(r.sc && matchesExp(r.sc))) return false;
         if (ccFocusedSku && !r.inMap.has(ccFocusedSku) && !(r.sc && r.sc.skuMap.has(ccFocusedSku))) return false;
+        if (ccDetailFilter === "INSTANT_SAMEDAY") return isInstantOrSameday(r.ekspedisi) || (r.sc && isInstantOrSameday(r.sc.ekspedisi));
         if (ccDetailFilter === "ISSUE") return r.status !== "OK";
         if (ccDetailFilter === "ALL") return true;
         if (ccDetailFilter === "BELUM_INPUT") return false;
@@ -1374,6 +1424,7 @@
       }).filter(r => {
         if (!matchesExp(r) && !(r.inp && matchesExp(r.inp))) return false;
         if (ccFocusedSku && !r.scMap.has(ccFocusedSku) && !(r.inp && r.inp.skuMap.has(ccFocusedSku))) return false;
+        if (ccDetailFilter === "INSTANT_SAMEDAY") return isInstantOrSameday(r.ekspedisi) || (r.inp && isInstantOrSameday(r.inp.ekspedisi));
         if (ccDetailFilter === "ISSUE") return r.status !== "OK";
         if (ccDetailFilter === "ALL") return true;
         if (ccDetailFilter === "BELUM_SCAN") return false;
@@ -1422,7 +1473,10 @@
           }
           const idx = parseInt(sel.dataset.idx, 10);
           if (sel.dataset.side === "in") {
+            const resi = inputanRows[idx].resi;
             inputanRows[idx].ekspedisi = val;
+            pivotEntries.forEach(pe => { if (pe.resi === resi) pe.ekspedisi = val; });
+            populateEkspedisiFilter();
           } else {
             ccScanRows[idx].ekspedisi = val;
           }
@@ -1774,8 +1828,80 @@
     document.getElementById("btnCcClearScan").addEventListener("click", () => {
       document.getElementById("ccScanInput").value = "";
       ccScanRows = [];
+      updateBatchSyncBtn();
+      updateInstantBatchInfo();
       document.getElementById("ccResultsArea").style.display = "none";
       document.getElementById("ccStatus").className = "status-msg";
+    });
+    document.getElementById("btnCcBatchSyncExp").addEventListener("click", () => {
+      if (!ccScanRows.length || !inputanRows.length) {
+        showStatus("Belum ada data untuk disamakan.", true, "ccStatus");
+        return;
+      }
+      const inputExpMap = new Map();
+      inputanRows.forEach(r => inputExpMap.set(r.resi, toUpperClean(r.ekspedisi) || "TANPA EKSPEDISI"));
+      let updatedCount = 0;
+      ccScanRows.forEach(r => {
+        if (inputExpMap.has(r.resi)) {
+          const targetExp = inputExpMap.get(r.resi);
+          if (toUpperClean(r.ekspedisi) !== targetExp) {
+            r.ekspedisi = targetExp;
+            updatedCount++;
+          }
+        }
+      });
+      if (updatedCount > 0) {
+        showStatus(`Berhasil menyamakan ${updatedCount} ekspedisi di Hasil Scan mengikuti Hasil Inputan.`, false, "ccStatus");
+      } else {
+        showStatus("Semua ekspedisi yang resinya cocok sudah sama.", false, "ccStatus");
+      }
+      renderCrosscheck();
+    });
+    document.getElementById("btnCcBatchInstant").addEventListener("click", () => {
+      const targetName = toUpperClean(document.getElementById("ccInstantTargetName").value);
+      if (!targetName) {
+        showStatus("Isi nama ekspedisi baru terlebih dahulu (misal: INSTAN atau SAMEDAY).", true, "ccStatus");
+        return;
+      }
+      const scope = document.getElementById("ccInstantScope").value || "BOTH";
+      let updatedIn = 0;
+      let updatedSc = 0;
+
+      if (scope === "BOTH" || scope === "INPUT") {
+        const changedResi = new Set();
+        inputanRows.forEach(r => {
+          if (isInstantOrSameday(r.ekspedisi) && toUpperClean(r.ekspedisi) !== targetName) {
+            r.ekspedisi = targetName;
+            changedResi.add(r.resi);
+            updatedIn++;
+          }
+        });
+        if (changedResi.size > 0) {
+          pivotEntries.forEach(pe => {
+            if (isInstantOrSameday(pe.ekspedisi) || changedResi.has(pe.resi)) {
+              pe.ekspedisi = targetName;
+            }
+          });
+          populateEkspedisiFilter();
+        }
+      }
+
+      if (scope === "BOTH" || scope === "SCAN") {
+        ccScanRows.forEach(r => {
+          if (isInstantOrSameday(r.ekspedisi) && toUpperClean(r.ekspedisi) !== targetName) {
+            r.ekspedisi = targetName;
+            updatedSc++;
+          }
+        });
+      }
+
+      const total = updatedIn + updatedSc;
+      if (total > 0) {
+        showStatus(`Berhasil mengganti ${total} ekspedisi Instant/Sameday menjadi "${targetName}" (${updatedIn} Input, ${updatedSc} Scan).`, false, "ccStatus");
+      } else {
+        showStatus(`Tidak ada ekspedisi Instant/Sameday yang perlu diubah ke "${targetName}".`, false, "ccStatus");
+      }
+      renderCrosscheck();
     });
     document.getElementById("btnCcSample").addEventListener("click", () => {
       const sampleScan = [
@@ -1784,8 +1910,8 @@
         "JNT1000000002\tXYZN2\tJNT",
         "GTL1000000003\tXYZT4\tJNT",
         "GTL1000000004\tXYZO1XYZT1\tGTL",
-        "ANT1000000005\tXYZN2XYZO2XYZT1\tANTERAJA",
-        "GTL1000000006\tXYZN2\tGTL",
+        "ANT1000000005\tXYZN2XYZO2XYZT1\tANTERAJASAMEDAY",
+        "GTL1000000006\tXYZN2\tGOJEK INSTANT",
         "GTL9999999999\tXYZT1\tGTL"
       ].join("\n");
       document.getElementById("ccScanInput").value = sampleScan;
