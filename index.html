@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pengolah Data Resi & SKU</title>
-  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <script src="[https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js](https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js)"></script>
+  <script src="[https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js](https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js)"></script>
   <style>
     :root {
       --bg: #f4f6f9;
@@ -16,6 +16,7 @@
       --muted: #6b7280;
       --border: #d1d5db;
       --success: #0f766e;
+      --wa: #16a34a;
       --purple: #6d28d9;
       --orange: #c2410c;
       --danger: #dc2626;
@@ -67,6 +68,10 @@
     button.secondary { background: #e5e7eb; color: var(--text); }
     button.secondary:hover { background: #d1d5db; }
     button.success { background: var(--success); }
+    button.wa { background: var(--wa); }
+    button.wa:hover { background: #15803d; }
+    button.wa-dark { background: #1f2937; color: #fff; }
+    button.wa-dark:hover { background: #111827; }
     button.purple { background: var(--purple); }
     button.purple:hover { background: #5b21b6; }
     button.orange { background: var(--orange); }
@@ -203,6 +208,50 @@
       box-shadow: 0 10px 30px rgba(0,0,0,0.2);
     }
     .modal.xl { max-width: 1280px; }
+    .modal.wa-modal { max-width: 620px; padding: 0; overflow: hidden; }
+    .wa-modal-head {
+      background: linear-gradient(135deg, #065f46, #0f766e);
+      color: #fff;
+      padding: 16px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    .wa-modal-head h2 { margin: 0 0 4px; font-size: 1.1rem; }
+    .wa-modal-head p { margin: 0; font-size: 0.82rem; opacity: 0.92; }
+    .wa-modal-body { padding: 16px 18px; }
+    .wa-preview-box {
+      width: 100%;
+      min-height: 280px;
+      background: #0f172a;
+      color: #6ee7b7;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 13px;
+      line-height: 1.48;
+      resize: vertical;
+    }
+    .wa-badge {
+      display: inline-block;
+      background: #d1fae5;
+      color: #065f46;
+      font-size: 0.78rem;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+    .wa-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    @media (max-width: 520px) {
+      .wa-grid-2 { grid-template-columns: 1fr; }
+    }
     .modal-header {
       display: flex;
       justify-content: space-between;
@@ -214,6 +263,8 @@
     }
     .modal-header h2 { margin: 0; font-size: 1.05rem; }
     .close-btn { background: #f1f5f9; color: #334155; padding: 6px 12px; border-radius: 6px; font-size: 0.85rem; }
+    .wa-close-btn { background: rgba(255,255,255,0.18); color: #fff; border: none; border-radius: 8px; padding: 6px 10px; font-size: 1rem; font-weight: 700; cursor: pointer; }
+    .wa-close-btn:hover { background: rgba(255,255,255,0.3); }
     .resi-list {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
@@ -514,6 +565,7 @@
 
       <div class="row-actions" style="margin-top:0; margin-bottom:10px;">
         <button id="btnOpenCrosscheckFromPivot" type="button" class="danger">Crosscheck vs Hasil Scan</button>
+        <button id="btnOpenWaFromPivot" type="button" class="wa">Laporan WA / Total Produk</button>
         <button id="btnCopyPivot" type="button" class="success">Salin Tampilan</button>
         <button id="btnDownloadPivotCsv" type="button" class="secondary">Download CSV (Full)</button>
         <button id="btnDownloadPivotXlsx" type="button" class="secondary">Download Excel (Full + Filter)</button>
@@ -543,6 +595,7 @@
         <button id="btnCcClearScan" type="button" class="secondary">Bersihkan Scan</button>
         <button id="btnCcBatchSyncExp" type="button" class="purple" disabled>Samakan Semua Ekspedisi (0)</button>
         <button id="btnCcCopyScan" type="button" class="success">Salin Scan Teredit (Excel)</button>
+        <button id="btnCcOpenWaReport" type="button" class="wa">Laporan WA & Total Produk</button>
         <span id="ccStatus" class="status-msg" style="margin:0; flex:1;"></span>
       </div>
 
@@ -620,6 +673,45 @@
     </div>
   </div>
 
+  <!-- Modal Format Laporan Pick Up WhatsApp & Copy Total Produk Global -->
+  <div class="modal-backdrop" id="waReportModal">
+    <div class="modal wa-modal">
+      <div class="wa-modal-head">
+        <div>
+          <h2>Format Laporan Pick Up WhatsApp</h2>
+          <p>Otomatis menggabungkan Instan/Sameday (selalu di atas) & ekspedisi lainnya.</p>
+        </div>
+        <button type="button" class="wa-close-btn" id="btnCloseWaModal" title="Tutup">&times;</button>
+      </div>
+      <div class="wa-modal-body">
+        <div class="filter-bar" style="margin-bottom:12px;">
+          <label for="waSourceSelect" style="flex:1;">Sumber Hitungan AWB & Produk:</label>
+          <select id="waSourceSelect" class="filter-select" style="min-width:210px;">
+            <option value="SCAN">Hasil Scan</option>
+            <option value="INPUT">Hasil Inputan</option>
+          </select>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <span style="font-size:0.84rem; font-weight:700; color:#334155;">Pratinjau Teks Siap Kirim (Bisa Diedit Manual)</span>
+          <span id="waTotalBadge" class="wa-badge">TOTAL AWB: 0</span>
+        </div>
+
+        <textarea id="waPreviewText" class="wa-preview-box" spellcheck="false"></textarea>
+
+        <div id="waStatus" class="status-msg" style="margin-top:8px;"></div>
+
+        <div class="wa-grid-2">
+          <button type="button" id="btnWaCopyText" class="wa">Salin Teks Laporan</button>
+          <button type="button" id="btnWaSendOpen" class="wa-dark">Buka & Kirim ke WhatsApp</button>
+        </div>
+        <div class="row-actions" style="margin-top:8px;">
+          <button type="button" id="btnWaCopyProdukExcel" class="success" style="width:100%;">Salin Total Produk Global ke Excel (PRODUK & JML)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script>
     const SKU_PRIORITY = {
       XYZT: 1, XYZO: 2, XYZ: 3, XYZF: 4, XYZN: 5,
@@ -629,6 +721,11 @@
       GKB: 23, GKC: 24, GKK: 25, GKL: 26, GKM: 27, GKP: 28,
       SGO: 29, SKL: 30, YGK: 31, BBLS: 32
     };
+
+    const INDO_MONTHS = [
+      "JANUARI", "FEBRUARI", "MARET", "APRIL", "MEI", "JUNI",
+      "JULI", "AGUSTUS", "SEPTEMBER", "OKTOBER", "NOVEMBER", "DESEMBER"
+    ];
 
     const PRESET_EXPS = ["KIRIMAN KEMARIN", "TITIPAN", "INSTAN", "SAMEDAY"];
 
@@ -679,6 +776,14 @@
         if (tokenMap.has(t)) return tokenMap.get(t);
       }
       return null;
+    }
+
+    function getTodayIndoLabel() {
+      const now = new Date();
+      const d = now.getDate();
+      const m = INDO_MONTHS[now.getMonth()];
+      const y = now.getFullYear();
+      return `${d} ${m}  ${y}`;
     }
 
     function sanitizeSheetName(name, usedNames) {
@@ -1218,6 +1323,116 @@
     }
 
     // =========================================================================
+    // LAPORAN PICK UP WHATSAPP & COPY TOTAL PRODUK GLOBAL
+    // =========================================================================
+    function getWaSourceRows() {
+      const src = document.getElementById("waSourceSelect").value || "SCAN";
+      if (src === "INPUT") return inputanRows;
+      return ccScanRows.length ? ccScanRows : [];
+    }
+
+    function buildWaPickupReportText() {
+      const rows = getWaSourceRows();
+      const map = new Map();
+      let instantCount = 0;
+
+      rows.forEach(r => {
+        const exp = toUpperClean(r.ekspedisi) || "TANPA EKSPEDISI";
+        if (isInstantOrSameday(exp)) {
+          instantCount++;
+        } else {
+          map.set(exp, (map.get(exp) || 0) + 1);
+        }
+      });
+
+      const otherEntries = Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+      const entries = [["INSTAN & SAMEDAY", instantCount], ...otherEntries];
+      const totalAwb = rows.length;
+
+      const labelColWidth = Math.max(18, ...entries.map(([k]) => k.length + 2));
+      const numColWidth = Math.max(3, String(totalAwb).length);
+
+      const headerLine = `${"EKSPEDISI".padEnd(labelColWidth, "_")} ${"AWB".padStart(numColWidth, " ")}`;
+      const bodyLines = entries.map(([label, count]) => {
+        return `${label.padEnd(labelColWidth, "_")} ${String(count).padStart(numColWidth, " ")}`;
+      });
+
+      const totalWidth = labelColWidth + 1 + numColWidth;
+      const divider = "-".repeat(totalWidth);
+      const totalLabel = "TOTAL AWB".padEnd(labelColWidth, " ");
+      const totalLine = `${totalLabel} ${String(totalAwb).padStart(numColWidth, " ")}`;
+
+      const lines = [
+        "*INFO TOTAL PICK UP EKSPEDISI*",
+        "*WAREHOUSE NASHIR DEPOK*",
+        `*TGL ${getTodayIndoLabel()}*`,
+        "```",
+        headerLine,
+        ...bodyLines,
+        divider,
+        totalLine,
+        "```",
+        "",
+        "NB :"
+      ];
+
+      return { text: lines.join("\n"), totalAwb };
+    }
+
+    function refreshWaReportPreview() {
+      const { text, totalAwb } = buildWaPickupReportText();
+      document.getElementById("waPreviewText").value = text;
+      document.getElementById("waTotalBadge").textContent = `TOTAL AWB: ${totalAwb}`;
+      document.getElementById("waStatus").className = "status-msg";
+    }
+
+    function openWaReportModal(defaultSource) {
+      const sel = document.getElementById("waSourceSelect");
+      if (defaultSource === "INPUT") {
+        sel.value = "INPUT";
+      } else if (defaultSource === "SCAN") {
+        sel.value = ccScanRows.length ? "SCAN" : "INPUT";
+      } else {
+        sel.value = ccScanRows.length ? "SCAN" : "INPUT";
+      }
+      refreshWaReportPreview();
+      document.getElementById("waReportModal").classList.add("open");
+    }
+
+    function getGlobalProductTotals(source) {
+      const rows = source === "INPUT" ? inputanRows : ccScanRows;
+      const map = new Map();
+      rows.forEach(r => {
+        parseSkuString(r.sku).forEach((qty, sku) => {
+          map.set(sku, (map.get(sku) || 0) + qty);
+        });
+      });
+      return Array.from(map.entries()).sort((a, b) => {
+        const rA = getSkuRank(a[0]);
+        const rB = getSkuRank(b[0]);
+        if (rA !== rB) return rA - rB;
+        return a[0].localeCompare(b[0]);
+      });
+    }
+
+    function copyGlobalProductTotalsToExcel() {
+      const src = document.getElementById("waSourceSelect").value || "SCAN";
+      const srcLabel = src === "INPUT" ? "Hasil Inputan" : "Hasil Scan";
+      const totals = getGlobalProductTotals(src);
+      if (!totals.length) {
+        showStatus(`Data ${srcLabel} masih kosong.`, true, "waStatus");
+        return;
+      }
+      const tsv = ["PRODUK\tJML", ...totals.map(([sku, qty]) => `${sku}\t${qty}`)].join("\n");
+      let html = '<table border="1" cellspacing="0" cellpadding="4"><thead><tr><th style="background:#1e3a5f;color:#fff;font-weight:bold;">PRODUK</th><th style="background:#1e3a5f;color:#fff;font-weight:bold;">JML</th></tr></thead><tbody>';
+      totals.forEach(([sku, qty]) => {
+        html += `<tr><td><b>${escapeHtml(sku)}</b></td><td style="text-align:center;">${qty}</td></tr>`;
+      });
+      html += "</tbody></table>";
+      copyTableToExcel(html, tsv, "waStatus");
+    }
+
+    // =========================================================================
     // CROSSCHECK INPUT VS SCAN (TOKEN-MATCHING NO.PESANAN / RESI)
     // =========================================================================
     function buildTokenMaps() {
@@ -1713,14 +1928,15 @@
       return ok;
     }
 
-    async function copyWithFallback(text, statusTargetId) {
+    async function copyWithFallback(text, statusTargetId, customOkMsg) {
+      const okMsg = customOkMsg || "Berhasil disalin! Tinggal paste (Ctrl+V / Tempel).";
       try {
         if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(text);
         else if (!fallbackCopyText(text)) throw new Error("Copy tidak didukung");
-        showStatus("Berhasil disalin! Tinggal paste (Ctrl+V / Tempel) di Google Sheets.", false, statusTargetId);
+        showStatus(okMsg, false, statusTargetId);
       } catch (e) {
-        if (fallbackCopyText(text)) showStatus("Berhasil disalin! Tinggal paste (Ctrl+V / Tempel) di Google Sheets.", false, statusTargetId);
-        else showStatus("Gagal menyalin otomatis. Silakan pakai tombol Download CSV / Excel.", true, statusTargetId);
+        if (fallbackCopyText(text)) showStatus(okMsg, false, statusTargetId);
+        else showStatus("Gagal menyalin otomatis. Silakan salin manual dari kotak teks.", true, statusTargetId);
       }
     }
 
@@ -1911,11 +2127,24 @@
       document.getElementById("pivotModal").classList.remove("open");
       openCrosscheckModal();
     });
+    document.getElementById("btnOpenWaFromPivot").addEventListener("click", () => openWaReportModal("INPUT"));
+    document.getElementById("btnCcOpenWaReport").addEventListener("click", () => openWaReportModal("SCAN"));
+    document.getElementById("waSourceSelect").addEventListener("change", refreshWaReportPreview);
+    document.getElementById("btnWaCopyText").addEventListener("click", () => {
+      const text = document.getElementById("waPreviewText").value;
+      copyWithFallback(text, "waStatus", "Teks laporan WhatsApp berhasil disalin!");
+    });
+    document.getElementById("btnWaSendOpen").addEventListener("click", () => {
+      const text = document.getElementById("waPreviewText").value;
+      window.open(`[https://wa.me/?text=$](https://wa.me/?text=$){encodeURIComponent(text)}`, "_blank");
+    });
+    document.getElementById("btnWaCopyProdukExcel").addEventListener("click", copyGlobalProductTotalsToExcel);
+
     document.getElementById("pivotExpFilter").addEventListener("change", renderPivotTable);
     document.getElementById("cardMerged").addEventListener("click", () => openDetailModal("merged"));
     document.getElementById("cardMulti").addEventListener("click", () => openDetailModal("multi"));
 
-    ["detailModal", "inputanModal", "pivotModal", "crosscheckModal"].forEach(id => {
+    ["detailModal", "inputanModal", "pivotModal", "crosscheckModal", "waReportModal"].forEach(id => {
       document.getElementById(id).addEventListener("click", (e) => {
         if (e.target.id === id) e.target.classList.remove("open");
       });
@@ -1924,6 +2153,7 @@
     document.getElementById("btnCloseInputan").addEventListener("click", () => document.getElementById("inputanModal").classList.remove("open"));
     document.getElementById("btnClosePivot").addEventListener("click", () => document.getElementById("pivotModal").classList.remove("open"));
     document.getElementById("btnCloseCrosscheck").addEventListener("click", () => document.getElementById("crosscheckModal").classList.remove("open"));
+    document.getElementById("btnCloseWaModal").addEventListener("click", () => document.getElementById("waReportModal").classList.remove("open"));
 
     // Crosscheck Buttons
     document.getElementById("btnCcCompare").addEventListener("click", () => {
