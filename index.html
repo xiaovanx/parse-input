@@ -418,6 +418,121 @@
     .cc-tag.err { background: #fee2e2; color: #991b1b; }
     .cc-tag.warn { background: #fef3c7; color: #92400e; }
     .cc-tag.info { background: #dbeafe; color: #1e40af; }
+
+    /* ===== TAMBAHAN: Duplikat Inputan ===== */
+    .dup-sheet-wrap {
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      overflow: hidden;
+      background: #fff;
+      margin-bottom: 10px;
+    }
+    .dup-sheet-header {
+      display: grid;
+      grid-template-columns: 44px 1.2fr 1.2fr 0.9fr;
+      background: #1e3a5f;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .dup-sheet-header div {
+      padding: 7px 8px;
+      border-right: 1px solid rgba(255,255,255,0.2);
+      text-align: center;
+    }
+    .dup-sheet-body {
+      max-height: 210px;
+      overflow-y: auto;
+      background: #fff;
+    }
+    .dup-sheet-row {
+      display: grid;
+      grid-template-columns: 44px 1.2fr 1.2fr 0.9fr;
+      border-bottom: 1px solid #e5e7eb;
+      font-size: 12px;
+    }
+    .dup-sheet-row .rnum {
+      background: #f1f5f9;
+      color: #475569;
+      font-weight: 700;
+      text-align: center;
+      padding: 6px 4px;
+      border-right: 1px solid #e5e7eb;
+    }
+    .dup-sheet-row div {
+      padding: 6px 8px;
+      border-right: 1px solid #f1f5f9;
+      font-family: monospace;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .dup-paste-zone {
+      width: 100%;
+      min-height: 110px;
+      border: 2px dashed #93c5fd;
+      background: #f8fafc;
+      border-radius: 8px;
+      padding: 10px;
+      font-family: monospace;
+      font-size: 12px;
+    }
+    .dup-paste-zone:focus { outline: none; border-color: var(--primary); background: #fff; }
+    .dup-summary-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #fffbeb;
+      color: #92400e;
+      border: 1px solid #fcd34d;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .dup-summary-btn:hover { background: #fef3c7; }
+    .dup-detail-box {
+      display: none;
+      margin-top: 8px;
+      margin-bottom: 12px;
+      border: 1px solid #fcd34d;
+      background: #fffbeb;
+      border-radius: 8px;
+      padding: 10px;
+    }
+    .dup-detail-box.open { display: block; }
+    tr.dup-removed { background: #fee2e2; color: #991b1b; }
+    .dup-conflict-card {
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 10px;
+      background: #f8fafc;
+    }
+    .dup-conflict-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    @media (max-width: 600px) {
+      .dup-conflict-grid { grid-template-columns: 1fr; }
+    }
+    .dup-choice-card {
+      border: 2px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 10px;
+      background: #fff;
+      cursor: pointer;
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+    }
+    .dup-choice-card.selected {
+      border-color: var(--primary);
+      background: #eff6ff;
+    }
   </style>
 </head>
 <body>
@@ -449,6 +564,7 @@
         <label class="file-label" for="fileInput">Upload Excel / CSV</label>
         <input type="file" id="fileInput" accept=".xlsx,.xls,.csv,.tsv,.txt" />
         <button id="btnOpenAliasModal" type="button" class="purple">Kamus SKU Alias (<span id="aliasCountBadge">0</span>)</button>
+        <button id="btnOpenDupModal" type="button" class="orange">Duplikat Inputan</button>
         <button id="btnSample" type="button" class="secondary">Isi Contoh 28 Kolom</button>
         <button id="btnSample11" type="button" class="secondary">Isi Contoh 11 Kolom (DPK/SHOPEE)</button>
         <button id="btnClear" type="button" class="secondary">Bersihkan</button>
@@ -496,11 +612,11 @@
         <span style="font-weight:700; color:#334155;">Mode Download Excel:</span>
         <label class="radio-opt">
           <input type="radio" name="exportMode" value="standard" checked />
-          1. Format Standar
+1. Format Standar
         </label>
         <label class="radio-opt">
           <input type="radio" name="exportMode" value="original" id="radioOriginalMode" />
-          2. Ikuti File Asli (Warna, Font, Layout persis)
+2. Ikuti File Asli (Warna, Font, Layout persis)
         </label>
         <span id="originalModeBadge" class="mode-badge off">Belum ada file .xlsx</span>
       </div>
@@ -780,6 +896,102 @@
     </div>
   </div>
 
+  <!-- ===== TAMBAHAN: Modal Duplikat Inputan ===== -->
+  <div class="modal-backdrop" id="dupInputModal">
+    <div class="modal xl">
+      <div class="modal-header">
+        <h2>Cek & Bersihkan Duplikat Inputan (3 Kolom: RESI, SKU, EKSPEDISI)</h2>
+        <button type="button" class="close-btn" id="btnCloseDupModal">Tutup</button>
+      </div>
+
+      <!-- Tombol Proses/Kirim di atas kotak spreadsheet -->
+      <div class="row-actions" style="margin-top:0; margin-bottom:10px;">
+        <button type="button" id="btnDupProcess" class="orange">Proses / Kirim</button>
+        <button type="button" id="btnDupSample" class="secondary">Isi Contoh 10 Baris</button>
+        <button type="button" id="btnDupClear" class="secondary">Bersihkan</button>
+        <span id="dupStatus" class="status-msg" style="margin:0; flex:1;"></span>
+      </div>
+
+      <!-- Area Paste Model Spreadsheet 3 Kolom -->
+      <textarea id="dupPasteInput" class="dup-paste-zone" placeholder="Paste data 3 kolom (RESI, SKU, EKSPEDISI) dari Google Sheets / Excel / daftar bernomor di sini...&#10;Contoh:&#10;1. 11004837202420 XYZ1 ANTERAJA&#10;2. JO0331731836 XYZT12XYZO3JLP20 JNT"></textarea>
+
+      <!-- Preview Spreadsheet 3 Kolom -->
+      <div class="dup-sheet-wrap" id="dupPreviewWrap" style="margin-top:8px; display:none;">
+        <div class="dup-sheet-header">
+          <div>#</div>
+          <div>RESI</div>
+          <div>SKU</div>
+          <div>EKSPEDISI</div>
+        </div>
+        <div class="dup-sheet-body" id="dupPreviewBody"></div>
+      </div>
+
+      <!-- Hasil Split 2 Layar -->
+      <div id="dupResultsArea" style="display:none; margin-top:14px;">
+        <div class="row-actions" style="margin-top:0; margin-bottom:10px; justify-content:space-between;">
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <button type="button" class="dup-summary-btn" id="btnToggleDupList">
+              Daftar Resi Duplikat Dihapus: <span id="dupRemovedCount">0</span> resi (klik lihat rincian)
+            </button>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <button type="button" id="btnDupCopySheets" class="success">Copy to Google Sheets</button>
+            <button type="button" id="btnDupCopyExcel" class="purple">Copy to Excel</button>
+            <label class="check"><input type="checkbox" id="chkDupCopyHeader" /> Sertakan Header</label>
+          </div>
+        </div>
+
+        <!-- Rincian Duplikat yang bisa diklik buka/tutup -->
+        <div id="dupDetailBox" class="dup-detail-box">
+          <div style="font-size:0.84rem; font-weight:700; color:#92400e; margin-bottom:6px;">Rincian Resi Duplikat yang Dihapus</div>
+          <div class="mini-table-wrap" style="max-height:220px; background:#fff;">
+            <table id="dupDetailTable"></table>
+          </div>
+        </div>
+
+        <div class="cc-split">
+          <div class="cc-pane">
+            <div class="cc-pane-head">
+              <span>INPUTAN AWAL</span>
+              <span id="dupOrigCount" style="color:#475569;">0 baris</span>
+            </div>
+            <div class="cc-pane-wrap">
+              <table id="dupOrigTable"></table>
+            </div>
+          </div>
+          <div class="cc-pane">
+            <div class="cc-pane-head">
+              <span>HASIL BERSIH (RESI, SKU, EKSPEDISI)</span>
+              <span id="dupCleanCount" style="color:#166534;">0 baris</span>
+            </div>
+            <div class="cc-pane-wrap">
+              <table id="dupCleanTable"></table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== TAMBAHAN: Popup Konflik RESI Sama SKU Beda ===== -->
+  <div class="modal-backdrop" id="dupConflictModal" style="z-index:120;">
+    <div class="modal" style="max-width:780px;">
+      <div class="modal-header">
+        <h2 style="color:#b45309;">Konflik Ditemukan: RESI Sama tapi SKU Beda</h2>
+        <button type="button" class="close-btn" id="btnCloseDupConflict">Tutup</button>
+      </div>
+      <p class="sub" style="margin-bottom:10px;">
+        Pilih baris mana yang ingin dipertahankan (<b>Yang Awal</b> atau <b>Yang Terbaru</b>) untuk setiap resi di bawah ini, lalu klik <b>Terapkan Pilihan</b>.
+      </p>
+      <div id="dupConflictList" style="max-height:380px; overflow-y:auto;"></div>
+      <div class="row-actions" style="justify-content:flex-end;">
+        <button type="button" id="btnDupPickAllFirst" class="secondary">Semua Pilih Awal</button>
+        <button type="button" id="btnDupPickAllLatest" class="secondary">Semua Pilih Terbaru</button>
+        <button type="button" id="btnDupApplyConflicts" class="orange">Terapkan Pilihan</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     const SKU_PRIORITY = {
       XYZT: 1, XYZO: 2, XYZ: 3, XYZF: 4, XYZN: 5,
@@ -790,7 +1002,6 @@
       SGO: 29, SKL: 30, YGK: 31, BBLS: 32
     };
 
-    // Kamus SKU Alias bawaan dari Master_SKU_Alias_rows.csv (XYZ-002 diset ke XYZO1 agar konsisten dikalikan QTY)
     const SKU_ALIAS_STORAGE_KEY = "pengolah_resi_sku_alias_v1";
     const DEFAULT_SKU_ALIASES = {
       "BBLS-XYZT": "BBLS1XYZT1",
@@ -885,7 +1096,7 @@
     }
 
     let skuAliasMap = loadSkuAliases();
-    let undefinedSkuTracker = new Map(); // rawCode -> count
+    let undefinedSkuTracker = new Map();
 
     function updateAliasBadges() {
       const total = Object.keys(skuAliasMap).length;
@@ -909,76 +1120,68 @@
         .join("");
     }
 
-    // Terjemahkan 1 kode mentah + kalikan QTY. Kembalikan { map, defined: true/false }
-// TAHAP 1: Terjemahkan kode mentah -> peta komponen dasar (BELUM dikali QTY)
-function normalizeRawSkuToBaseMap(rawCode) {
-  const raw = toUpperClean(rawCode);
-  const baseMap = new Map();
-  if (!raw) return { baseMap, embeddedQty: 1, defined: true };
-  
-  const noSpace = raw.replace(/\s+/g, "");
-  
-  // 1a. Cocok persis di kamus alias
-  let mapped = skuAliasMap[raw] || skuAliasMap[noSpace];
-  if (!mapped) {
-    const hitKey = Object.keys(skuAliasMap).find(k => k.replace(/\s+/g, "") === noSpace);
-    if (hitKey) mapped = skuAliasMap[hitKey];
-  }
-  if (mapped) {
-    parseSkuString(mapped).forEach((v, k) => baseMap.set(k, (baseMap.get(k) || 0) + v));
-    return { baseMap, embeddedQty: 1, defined: true };
-  }
-  
-  // 1b. Cek jika kode kamus punya angka QTY menempel (mis: XYZ-24561 -> XYZ-2456 + qty 1)
-  const aliasKeys = Object.keys(skuAliasMap).sort((a, b) => b.length - a.length);
-  for (const k of aliasKeys) {
-    const kClean = k.replace(/\s+/g, "");
-    if (noSpace.startsWith(kClean)) {
-      const tail = noSpace.slice(kClean.length);
-      if (/^\d+$/.test(tail)) {
-        parseSkuString(skuAliasMap[k]).forEach((v, sku) => baseMap.set(sku, (baseMap.get(sku) || 0) + v));
-        return { baseMap, embeddedQty: parseInt(tail, 10) || 1, defined: true };
-      }
-    }
-  }
-  
-  // 2. Cek jika sudah kode standar murni di SKU_PRIORITY
-  if (Object.prototype.hasOwnProperty.call(SKU_PRIORITY, noSpace)) {
-    baseMap.set(noSpace, 1);
-    return { baseMap, embeddedQty: 1, defined: true };
-  }
-  
-  // 3. Pola angka XYZ-xxx (mis: XYZ-056 -> XYZT1 + XYZN1, XYZ-2456 -> XYZT1 + XYZO1 + XYZF1 + XYZN1)
-  const xyzMatch = noSpace.match(/^XYZ-([023456]+)$/);
-  if (xyzMatch) {
-    const digits = xyzMatch[1].replace(/^0+/, "");
-    if (digits && /^[23456]+$/.test(digits)) {
-      for (const d of digits) {
-        const sku = XYZ_DIGIT_MAP[d];
-        baseMap.set(sku, (baseMap.get(sku) || 0) + 1);
-      }
-      return { baseMap, embeddedQty: 1, defined: true };
-    }
-  }
-  
-  // 4. Belum terdefinisi
-  baseMap.set(raw, 1);
-  return { baseMap, embeddedQty: 1, defined: false };
-}
+    function normalizeRawSkuToBaseMap(rawCode) {
+      const raw = toUpperClean(rawCode);
+      const baseMap = new Map();
+      if (!raw) return { baseMap, embeddedQty: 1, defined: true };
 
-// TAHAP 2: Ambil peta komponen dasar dari Tahap 1, lalu KALIKAN dengan QTY
-function resolveRawSkuToMap(rawCode, qtyMultiplier = 1) {
-  const rowQty = Number(qtyMultiplier) || 1;
-  const { baseMap, embeddedQty, defined } = normalizeRawSkuToBaseMap(rawCode);
-  const totalMult = rowQty * (embeddedQty || 1);
-  const resultMap = new Map();
-  
-  baseMap.forEach((baseQty, sku) => {
-    resultMap.set(sku, (resultMap.get(sku) || 0) + (baseQty * totalMult));
-  });
-  
-  return { map: resultMap, defined };
-}
+      const noSpace = raw.replace(/\s+/g, "");
+
+      let mapped = skuAliasMap[raw] || skuAliasMap[noSpace];
+      if (!mapped) {
+        const hitKey = Object.keys(skuAliasMap).find(k => k.replace(/\s+/g, "") === noSpace);
+        if (hitKey) mapped = skuAliasMap[hitKey];
+      }
+      if (mapped) {
+        parseSkuString(mapped).forEach((v, k) => baseMap.set(k, (baseMap.get(k) || 0) + v));
+        return { baseMap, embeddedQty: 1, defined: true };
+      }
+
+      const aliasKeys = Object.keys(skuAliasMap).sort((a, b) => b.length - a.length);
+      for (const k of aliasKeys) {
+        const kClean = k.replace(/\s+/g, "");
+        if (noSpace.startsWith(kClean)) {
+          const tail = noSpace.slice(kClean.length);
+          if (/^\d+$/.test(tail)) {
+            parseSkuString(skuAliasMap[k]).forEach((v, sku) => baseMap.set(sku, (baseMap.get(sku) || 0) + v));
+            return { baseMap, embeddedQty: parseInt(tail, 10) || 1, defined: true };
+          }
+        }
+      }
+
+      if (Object.prototype.hasOwnProperty.call(SKU_PRIORITY, noSpace)) {
+        baseMap.set(noSpace, 1);
+        return { baseMap, embeddedQty: 1, defined: true };
+      }
+
+      const xyzMatch = noSpace.match(/^XYZ-([023456]+)$/);
+      if (xyzMatch) {
+        const digits = xyzMatch[1].replace(/^0+/, "");
+        if (digits && /^[23456]+$/.test(digits)) {
+          for (const d of digits) {
+            const sku = XYZ_DIGIT_MAP[d];
+            baseMap.set(sku, (baseMap.get(sku) || 0) + 1);
+          }
+          return { baseMap, embeddedQty: 1, defined: true };
+        }
+      }
+
+      baseMap.set(raw, 1);
+      return { baseMap, embeddedQty: 1, defined: false };
+    }
+
+    function resolveRawSkuToMap(rawCode, qtyMultiplier = 1) {
+      const rowQty = Number(qtyMultiplier) || 1;
+      const { baseMap, embeddedQty, defined } = normalizeRawSkuToBaseMap(rawCode);
+      const totalMult = rowQty * (embeddedQty || 1);
+      const resultMap = new Map();
+
+      baseMap.forEach((baseQty, sku) => {
+        resultMap.set(sku, (resultMap.get(sku) || 0) + (baseQty * totalMult));
+      });
+
+      return { map: resultMap, defined };
+    }
 
     function openSkuAliasModal(defaultTab = "undefined") {
       document.getElementById("aliasStatus").className = "status-msg";
@@ -1042,7 +1245,6 @@ function resolveRawSkuToMap(rawCode, qtyMultiplier = 1) {
       });
     }
 
-    // Re-apply kamus SKU ke semua baris inputanRows yang sudah ada (baik dari proses utama maupun tambah inputan)
     function reapplyAliasesToInputanRows() {
       const newUndefined = new Map();
       pivotEntries = [];
@@ -1547,7 +1749,6 @@ function resolveRawSkuToMap(rawCode, qtyMultiplier = 1) {
         showStatus(`Selesai${fmtText}! ${filteredRows.length} baris diproses menjadi ${processedRows.length} baris (${totalAwbCount} AWB unik)${skipText}.`, false);
         resultCard.scrollIntoView({ behavior: "smooth", block: "start" });
 
-        // Otomatis buka popup jika ada kode SKU mentah yang belum terdefinisi
         if (undefinedSkuTracker.size > 0) {
           openSkuAliasModal("undefined");
         }
@@ -1556,7 +1757,6 @@ function resolveRawSkuToMap(rawCode, qtyMultiplier = 1) {
       }
     }
 
-    // Tambah Inputan dari file CSV/Excel (mis. kloter 2) + terjemahkan SKU Alias & deteksi undefined
     function appendExtraInputanFromMatrix(matrix) {
       if (!matrix || matrix.length < 2) {
         showStatus("File kosong atau tidak memiliki data.", true, "ccStatus");
@@ -2720,7 +2920,7 @@ function resolveRawSkuToMap(rawCode, qtyMultiplier = 1) {
     document.getElementById("cardMerged").addEventListener("click", () => openDetailModal("merged"));
     document.getElementById("cardMulti").addEventListener("click", () => openDetailModal("multi"));
 
-    ["detailModal", "inputanModal", "pivotModal", "crosscheckModal", "waReportModal", "skuAliasModal"].forEach(id => {
+    ["detailModal", "inputanModal", "pivotModal", "crosscheckModal", "waReportModal", "skuAliasModal", "dupInputModal", "dupConflictModal"].forEach(id => {
       document.getElementById(id).addEventListener("click", (e) => {
         if (e.target.id === id) e.target.classList.remove("open");
       });
@@ -2989,6 +3189,263 @@ function resolveRawSkuToMap(rawCode, qtyMultiplier = 1) {
       document.getElementById("chkHeader").checked = true;
       document.getElementById("chkFilterDpk").checked = true;
       processData();
+    });
+
+    // ===== TAMBAHAN: Logika Duplikat Inputan =====
+    let dupOrigRows = [];
+    let dupCleanRows = [];
+    let dupRemovedRows = [];
+    let dupConflictList = [];
+
+    function parseDupInputText(text) {
+      const lines = String(text || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n")
+        .map(l => l.trim())
+        .filter(Boolean);
+      if (!lines.length) return [];
+
+      const rows = [];
+      lines.forEach((line, i) => {
+        // Buang nomor urut di depan seperti "1. " atau "1) " atau "12.\t"
+        const cleanedLine = line.replace(/^\s*\d+[\.\)]\s*/, "").trim();
+        let cols = [];
+        if (cleanedLine.includes("\t")) cols = cleanedLine.split("\t");
+        else if (cleanedLine.includes(";")) cols = cleanedLine.split(";");
+        else if (cleanedLine.includes(",")) cols = cleanedLine.split(",");
+        else cols = cleanedLine.split(/\s+/);
+
+        cols = cols.map(c => c.trim());
+        const upperFirst = toUpperClean(cols[0] || "");
+        const upperSecond = toUpperClean(cols[1] || "");
+        if (i === 0 && (upperFirst === "RESI" || upperFirst === "NO RESI" || upperSecond === "SKU")) return;
+
+        const resi = toUpperClean(cols[0] || "");
+        const sku = toUpperClean(cols[1] || "");
+        const ekspedisi = toUpperClean(cols.slice(2).join(" ") || "");
+        if (!resi) return;
+        rows.push({ rowNum: rows.length + 1, resi, sku, ekspedisi });
+      });
+      return rows;
+    }
+
+    function renderDupPreview(rows) {
+      const wrap = document.getElementById("dupPreviewWrap");
+      const body = document.getElementById("dupPreviewBody");
+      if (!rows.length) {
+        wrap.style.display = "none";
+        body.innerHTML = "";
+        return;
+      }
+      wrap.style.display = "block";
+      body.innerHTML = rows.slice(0, 200).map(r => `
+        <div class="dup-sheet-row">
+          <div class="rnum">${r.rowNum}</div>
+          <div>${escapeHtml(r.resi)}</div>
+          <div>${escapeHtml(r.sku)}</div>
+          <div>${escapeHtml(r.ekspedisi)}</div>
+        </div>
+      `).join("") + (rows.length > 200 ? `<div class="empty-info">... menampilkan 200 dari ${rows.length} baris ...</div>` : "");
+    }
+
+    function finalizeDupTables() {
+      const origTbl = document.getElementById("dupOrigTable");
+      const cleanTbl = document.getElementById("dupCleanTable");
+      const detailTbl = document.getElementById("dupDetailTable");
+
+      const removedRowNums = new Set(dupRemovedRows.map(r => r.rowNum));
+
+      document.getElementById("dupOrigCount").textContent = `${dupOrigRows.length} baris`;
+      document.getElementById("dupCleanCount").textContent = `${dupCleanRows.length} baris`;
+      document.getElementById("dupRemovedCount").textContent = `${dupRemovedRows.length}`;
+
+      origTbl.innerHTML = "<thead><tr><th>#</th><th>RESI</th><th>SKU</th><th>EKSPEDISI</th></tr></thead><tbody>" +
+        dupOrigRows.map(r => `<tr class="${removedRowNums.has(r.rowNum) ? "dup-removed" : ""}"><td>${r.rowNum}</td><td class="mono">${escapeHtml(r.resi)}</td><td class="mono">${escapeHtml(r.sku)}</td><td>${escapeHtml(r.ekspedisi)}</td></tr>`).join("") +
+        "</tbody>";
+
+      cleanTbl.innerHTML = "<thead><tr><th>#</th><th>RESI</th><th>SKU</th><th>EKSPEDISI</th></tr></thead><tbody>" +
+        dupCleanRows.map((r, i) => `<tr><td>${i + 1}</td><td class="mono">${escapeHtml(r.resi)}</td><td class="mono"><b>${escapeHtml(r.sku)}</b></td><td>${escapeHtml(r.ekspedisi)}</td></tr>`).join("") +
+        "</tbody>";
+
+      if (!dupRemovedRows.length) {
+        detailTbl.innerHTML = '<tbody><tr><td class="empty-info">Tidak ada resi duplikat yang dihapus.</td></tr></tbody>';
+      } else {
+        detailTbl.innerHTML = "<thead><tr><th>BARIS ASAL</th><th>RESI</th><th>SKU</th><th>EKSPEDISI</th><th>KETERANGAN</th></tr></thead><tbody>" +
+          dupRemovedRows.map(r => `<tr><td>Baris ${r.rowNum}</td><td class="mono">${escapeHtml(r.resi)}</td><td class="mono">${escapeHtml(r.sku)}</td><td>${escapeHtml(r.ekspedisi)}</td><td>${escapeHtml(r.reason || "Duplikat sama persis")}</td></tr>`).join("") +
+          "</tbody>";
+      }
+
+      document.getElementById("dupResultsArea").style.display = "block";
+      showStatus(`Selesai! ${dupOrigRows.length} baris awal → ${dupCleanRows.length} baris bersih (${dupRemovedRows.length} duplikat dihapus).`, false, "dupStatus");
+    }
+
+    function openDupConflictModal() {
+      const listEl = document.getElementById("dupConflictList");
+      listEl.innerHTML = dupConflictList.map((c, idx) => `
+        <div class="dup-conflict-card" data-cidx="${idx}">
+          <div style="font-size:0.88rem; font-weight:700; color:#1e3a5f;">
+            RESI: <span class="mono">${escapeHtml(c.resi)}</span>
+            <span style="font-weight:400; color:#6b7280; font-size:0.8rem;"> (Ditemukan di baris ${c.first.rowNum} dan baris ${c.latest.rowNum})</span>
+          </div>
+          <div class="dup-conflict-grid">
+            <label class="dup-choice-card ${c.choice === "first" ? "selected" : ""}">
+              <input type="radio" name="dupConflict_${idx}" value="first" ${c.choice === "first" ? "checked" : ""} />
+              <div>
+                <div style="font-size:0.78rem; font-weight:700; color:#0f766e;">PERTAHANKAN AWAL (Baris ${c.first.rowNum})</div>
+                <div class="mono" style="font-size:12px; margin-top:3px;"><b>${escapeHtml(c.first.sku)}</b> • ${escapeHtml(c.first.ekspedisi)}</div>
+              </div>
+            </label>
+            <label class="dup-choice-card ${c.choice === "latest" ? "selected" : ""}">
+              <input type="radio" name="dupConflict_${idx}" value="latest" ${c.choice === "latest" ? "checked" : ""} />
+              <div>
+                <div style="font-size:0.78rem; font-weight:700; color:#c2410c;">PILIH TERBARU (Baris ${c.latest.rowNum})</div>
+                <div class="mono" style="font-size:12px; margin-top:3px;"><b>${escapeHtml(c.latest.sku)}</b> • ${escapeHtml(c.latest.ekspedisi)}</div>
+              </div>
+            </label>
+          </div>
+        </div>
+      `).join("");
+
+      listEl.querySelectorAll('input[type="radio"]').forEach(radio => {
+        radio.addEventListener("change", () => {
+          const card = radio.closest(".dup-conflict-card");
+          const cidx = parseInt(card.dataset.cidx, 10);
+          dupConflictList[cidx].choice = radio.value;
+          card.querySelectorAll(".dup-choice-card").forEach(lbl => {
+            lbl.classList.toggle("selected", lbl.querySelector("input").checked);
+          });
+        });
+      });
+
+      document.getElementById("dupConflictModal").classList.add("open");
+    }
+
+    function applyDupConflictsAndFinalize() {
+      const winnerByResi = new Map();
+      const losers = [];
+      dupConflictList.forEach(c => {
+        if (c.choice === "latest") {
+          winnerByResi.set(c.resi, c.latest);
+          losers.push({ ...c.first, reason: `Konflik SKU beda (dipilih baris ${c.latest.rowNum})` });
+        } else {
+          winnerByResi.set(c.resi, c.first);
+          losers.push({ ...c.latest, reason: `Konflik SKU beda (dipertahankan baris ${c.first.rowNum})` });
+        }
+      });
+
+      dupCleanRows = dupCleanRows.map(r => winnerByResi.has(r.resi) ? winnerByResi.get(r.resi) : r);
+      dupRemovedRows = dupRemovedRows.concat(losers).sort((a, b) => a.rowNum - b.rowNum);
+      document.getElementById("dupConflictModal").classList.remove("open");
+      finalizeDupTables();
+    }
+
+    document.getElementById("btnOpenDupModal").addEventListener("click", () => {
+      document.getElementById("dupStatus").className = "status-msg";
+      document.getElementById("dupInputModal").classList.add("open");
+    });
+    document.getElementById("btnCloseDupModal").addEventListener("click", () => {
+      document.getElementById("dupInputModal").classList.remove("open");
+    });
+    document.getElementById("btnCloseDupConflict").addEventListener("click", () => {
+      document.getElementById("dupConflictModal").classList.remove("open");
+    });
+    document.getElementById("dupPasteInput").addEventListener("input", (e) => {
+      renderDupPreview(parseDupInputText(e.target.value));
+    });
+    document.getElementById("btnToggleDupList").addEventListener("click", () => {
+      document.getElementById("dupDetailBox").classList.toggle("open");
+    });
+    document.getElementById("btnDupClear").addEventListener("click", () => {
+      document.getElementById("dupPasteInput").value = "";
+      dupOrigRows = []; dupCleanRows = []; dupRemovedRows = []; dupConflictList = [];
+      renderDupPreview([]);
+      document.getElementById("dupResultsArea").style.display = "none";
+      document.getElementById("dupDetailBox").classList.remove("open");
+      document.getElementById("dupStatus").className = "status-msg";
+    });
+    document.getElementById("btnDupSample").addEventListener("click", () => {
+      document.getElementById("dupPasteInput").value = [
+        "1. 11004837202420 XYZ1 ANTERAJA",
+        "2. JO0331731836 XYZT12XYZO3JLP20 JNT",
+        "3. KAJ0314547334525 XYZT12 JNE",
+        "4. JO0332538231 XYZN1 JNT",
+        "5. 11004837202420 XYZ1 ANTERAJA",
+        "6. JO0331731836 XYZT12XYZO3JLP20 JNT",
+        "7. KAJ0314547334525 XYZT12 JNE",
+        "8. JO0332538231 XYZN1 JNT",
+        "9. JO0332587954 XYZN1 JNT",
+        "10. JO0332224539 XYZ1 JNT"
+      ].join("\n");
+      renderDupPreview(parseDupInputText(document.getElementById("dupPasteInput").value));
+    });
+
+    document.getElementById("btnDupProcess").addEventListener("click", () => {
+      const parsed = parseDupInputText(document.getElementById("dupPasteInput").value);
+      if (!parsed.length) {
+        showStatus("Belum ada data yang dipaste.", true, "dupStatus");
+        return;
+      }
+      dupOrigRows = parsed;
+      dupCleanRows = [];
+      dupRemovedRows = [];
+      dupConflictList = [];
+
+      const seen = new Map();
+      parsed.forEach(row => {
+        if (!seen.has(row.resi)) {
+          seen.set(row.resi, row);
+          dupCleanRows.push(row);
+        } else {
+          const first = seen.get(row.resi);
+          if (first.sku === row.sku) {
+            dupRemovedRows.push({ ...row, reason: `Duplikat sama persis dengan baris ${first.rowNum}` });
+          } else {
+            dupConflictList.push({ resi: row.resi, first, latest: row, choice: "first" });
+          }
+        }
+      });
+
+      document.getElementById("dupDetailBox").classList.remove("open");
+      if (dupConflictList.length > 0) {
+        openDupConflictModal();
+      } else {
+        finalizeDupTables();
+      }
+    });
+
+    document.getElementById("btnDupPickAllFirst").addEventListener("click", () => {
+      dupConflictList.forEach(c => c.choice = "first");
+      openDupConflictModal();
+    });
+    document.getElementById("btnDupPickAllLatest").addEventListener("click", () => {
+      dupConflictList.forEach(c => c.choice = "latest");
+      openDupConflictModal();
+    });
+    document.getElementById("btnDupApplyConflicts").addEventListener("click", applyDupConflictsAndFinalize);
+
+    function buildDupCleanTsv() {
+      const incHeader = document.getElementById("chkDupCopyHeader").checked;
+      const lines = incHeader ? ["RESI\tSKU\tEKSPEDISI"] : [];
+      dupCleanRows.forEach(r => lines.push(`${r.resi}\t${r.sku}\t${r.ekspedisi}`));
+      return lines.join("\n");
+    }
+
+    function buildDupCleanHtml() {
+      const incHeader = document.getElementById("chkDupCopyHeader").checked;
+      let html = '<table border="1" cellspacing="0" cellpadding="4">';
+      if (incHeader) html += '<thead><tr><th style="background:#1e3a5f;color:#fff;">RESI</th><th style="background:#1e3a5f;color:#fff;">SKU</th><th style="background:#1e3a5f;color:#fff;">EKSPEDISI</th></tr></thead>';
+      html += "<tbody>";
+      dupCleanRows.forEach(r => {
+        html += `<tr><td style="mso-number-format:'\\@';">${escapeHtml(r.resi)}</td><td>${escapeHtml(r.sku)}</td><td>${escapeHtml(r.ekspedisi)}</td></tr>`;
+      });
+      return html + "</tbody></table>";
+    }
+
+    document.getElementById("btnDupCopySheets").addEventListener("click", () => {
+      if (!dupCleanRows.length) { showStatus("Belum ada hasil bersih untuk disalin.", true, "dupStatus"); return; }
+      copyWithFallback(buildDupCleanTsv(), "dupStatus", "Hasil bersih (RESI, SKU, EKSPEDISI tanpa nomor) disalin untuk Google Sheets!");
+    });
+    document.getElementById("btnDupCopyExcel").addEventListener("click", () => {
+      if (!dupCleanRows.length) { showStatus("Belum ada hasil bersih untuk disalin.", true, "dupStatus"); return; }
+      copyTableToExcel(buildDupCleanHtml(), buildDupCleanTsv(), "dupStatus");
     });
   </script>
 </body>
